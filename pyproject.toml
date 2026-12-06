@@ -1,0 +1,22 @@
+[project]
+name = "griptape-nodes-dbs-library"
+version = "0.1.0"
+description = "DBS nodes for Griptape Nodes: plate geometry and projection setups for Nuke"
+authors = [{ name = "David Borrull" }]
+readme = "README.md"
+license = "MIT"
+requires-python = "~=3.12.0"
+# Edit-time only, equal to the manifest's pip_dependencies. The execution set (torch, MoGe)
+# lives in the manifest's pip_dependencies_exec: the engine installs it into <library>/.venv-exec.
+dependencies = [
+    "huggingface-hub",
+    "numpy",
+    "Pillow",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["griptape_nodes_dbs_library"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

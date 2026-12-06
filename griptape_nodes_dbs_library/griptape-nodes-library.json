@@ -1,0 +1,81 @@
+{
+    "name": "DBS Library",
+    "library_schema_version": "0.12.0",
+    "metadata": {
+        "author": "David Borrull",
+        "description": "DBS nodes for compositors: plate geometry (MoGe-2) and, next, projection setups for Nuke from DBS_SceneProjection.",
+        "library_version": "0.1.0",
+        "engine_version": "0.104.0",
+        "tags": ["DBS", "Nuke", "VFX", "Compositing", "Projection", "Depth", "MoGe"],
+        "dependencies": {
+            "pip_dependencies": [
+                "huggingface-hub",
+                "numpy",
+                "Pillow"
+            ],
+            "pip_dependencies_exec": [
+                "torch==2.7.0",
+                "torchvision==0.22.0",
+                "moge @ git+https://github.com/microsoft/MoGe.git@925b8ed835a7a9cdb7578ba15c658a0afc969030",
+                "sam3 @ git+https://github.com/facebookresearch/sam3.git@967fdd651f71ca14949122fed4c918a778ca9334",
+                "setuptools<82",
+                "pycocotools",
+                "psutil",
+                "scikit-learn",
+                "scikit-image",
+                "einops",
+                "triton-windows>=3.3,<3.4; sys_platform == 'win32'"
+            ],
+            "pip_install_flags": [
+                "--extra-index-url",
+                "https://download.pytorch.org/whl/cu128",
+                "--index-strategy",
+                "unsafe-best-match"
+            ]
+        },
+        "resources": {
+            "required": {
+                "compute": [["cuda"], "has_any"]
+            }
+        }
+    },
+    "categories": [
+        {
+            "dbs/geometry": {
+                "color": "border-teal-500",
+                "title": "DBS/Geometry",
+                "description": "Plate geometry for projections",
+                "icon": "box"
+            }
+        }
+    ],
+    "nodes": [
+        {
+            "class_name": "DbsMoGeGeometry",
+            "file_path": "moge_geometry.py",
+            "metadata": {
+                "category": "dbs/geometry",
+                "description": "One plate frame -> metric points, depth, normals and camera with MoGe-2 (writes DBS_SceneProjection's geo.npz / geo.json / geo.exr)",
+                "display_name": "DBS MoGe Geometry"
+            }
+        },
+        {
+            "class_name": "DbsFitScene",
+            "file_path": "fit_scene.py",
+            "metadata": {
+                "category": "dbs/geometry",
+                "description": "MoGe geometry (+ optional labelled masks) -> projection camera, floor, walls and objects with DBS_SceneProjection's fit (fit.json)",
+                "display_name": "DBS Fit Scene"
+            }
+        },
+        {
+            "class_name": "DbsSegmentLabels",
+            "file_path": "segment_labels.py",
+            "metadata": {
+                "category": "dbs/geometry",
+                "description": "SAM3 masks for a whole label preset (floor, walls, objects) in one pass -> seg.npz + labels.json for DBS Fit Scene",
+                "display_name": "DBS Segment Labels"
+            }
+        }
+    ]
+}
