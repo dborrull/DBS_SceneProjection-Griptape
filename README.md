@@ -1,27 +1,57 @@
-# DBS Library for Griptape Nodes
+# DBS_GriptapeNodes
 
-Nodes from [DBS_SceneProjection](https://github.com/dborrull/DBS_SceneProjection) for Griptape Nodes: from one frame of a plate to a projection-ready 3D setup in Nuke, with no ComfyUI or Blender in between.
+A [Griptape Nodes](https://www.griptapenodes.com/) library for compositors: from one frame of a plate to a projection-ready 3D setup in Nuke, with no ComfyUI or Blender in between. With a tracked camera, the setup is placed in the track's world and renders through the shot camera.
+
+Built on the ideas of [DBS_SceneProjection](https://github.com/dborrull/DBS_SceneProjection) (the fitting code is a copy of its `geofit`, with fixes), using [MoGe-2](https://github.com/microsoft/MoGe) for geometry and [SAM 3](https://github.com/facebookresearch/sam3) for labels.
 
 ## Nodes
 
+All nodes are in the **DBS/Geometry** category.
+
 | Node | What it does |
 |---|---|
-| **DBS MoGe Geometry** | One plate frame → metric point map, depth, normals and camera with [MoGe-2](https://github.com/microsoft/MoGe) (MIT). Writes `*_geo.npz`, `*_geo.json` and `*_geo.exr` (Z, mask, P, N channels) to the project's outputs, the same files DBS_SceneProjection reads. |
+| **DBS MoGe Geometry** | One plate frame → metric point map, depth, normals and camera with MoGe-2. Optional `fov_x` sets the real lens. Writes `*_geo.npz`, `*_geo.json` and `*_geo.exr` (Z, mask, P, N channels). |
+| **DBS Segment Labels** | SAM 3 masks for a whole label preset (`urban`, `interior`, `exterior`, `all`) in one pass, plus your own `text:role` labels → `seg.npz` + `labels.json`. |
+| **DBS Fit Scene** | MoGe geometry (+ optional labels) → projection camera, floor, walls and objects (boxes, cylinders, cards or relief meshes) → `fit.json`, a meshes file and a depth preview comparing MoGe with the fitted geometry. |
+| **DBS Shot Camera** | A tracked camera (`.dbs_camera.json` from Nuke, or a USD with an animated camera) at the plate's frame → its lens as `fov_x` for DBS MoGe Geometry. |
+| **DBS Track Scale** | Scale between MoGe and the track, solved on the plate itself: SIFT matches against other frames of the sequence, lifted with MoGe's points and reprojected through the tracked camera. Frames with real parallax decide; frames where the camera only moves along its view barely count. |
+| **DBS Nuke Export** | `fit.json` → USD scene (Y up, metres) + a ready-to-open `.nk`: the plate as a Read and a Group with Camera4, Project3DShader, GeoImport, GeoBindMaterial, GeoTransform (live *scene scale*), GeoVisibility (*show only*), GeoScene and ScanlineRender2. With `camera_file` + `scale_json` it uses the tracked camera. |
 
-Masks come from the official [SAM3 library](https://github.com/griptape-ai/griptape-nodes-library-sam3).
+## Workflows
+
+**Still projection** (any plate):
+
+```
+Load Image ─┬─> DBS Segment Labels ──────────────┐
+            ├─> DBS MoGe Geometry ──> DBS Fit Scene ──> DBS Nuke Export
+            └───────────────────────────────────────────────┘ (plate)
+```
+
+**Tracked shot**:
+
+1. In Nuke, select the tracked camera, open the Script Editor and run [`nuke/dbs_export_camera.py`](nuke/dbs_export_camera.py). It writes `<camera>.dbs_camera.json` (world matrix and lens per frame of the script's range). It reads one node only, so it also works in Nuke Non-commercial.
+2. Load one frame of the plate sequence (e.g. `plate.1500.png`): its frame number must be a frame of the track, and the other frames must be on disk next to it.
+3. **DBS Shot Camera** (camera file + plate) → its `fov_x` into **DBS MoGe Geometry**.
+4. **DBS Track Scale** (MoGe's `geo_npz`, the camera, the plate) → `scale_json`. A median error under ~3 px and agreeing *reliable* frames mean a good solve.
+5. **DBS Nuke Export** with `camera_file` and `scale_json` connected: the projection camera is the shot camera at the plate's frame and the render goes through the animated camera. Fine-tune with the Group's *scene scale* if needed.
 
 ## Install
 
 1. Clone this repository anywhere.
-2. In the Griptape Nodes editor: *Settings → Libraries → + Add Library* → `griptape_nodes_dbs_library/griptape-nodes-library.json`.
-3. Download a model: `gtn models download Ruicheng/moge-2-vitl-normal` (vitb / vits for less VRAM).
+2. In the Griptape Nodes editor: *Settings → Libraries → + Add Library* → `griptape_nodes_dbs_library/griptape-nodes-library.json`. The engine installs the dependencies (PyTorch CUDA 12.8, MoGe, SAM 3, usd-core, OpenCV) in the library's own environment.
+3. Download the models:
+   - `gtn models download Ruicheng/moge-2-vitl-normal` (vitb / vits for less VRAM)
+   - `facebook/sam3` is gated: accept its licence on Hugging Face and set your own Hugging Face token in Griptape Nodes before downloading it.
 
-Requires an NVIDIA GPU (CUDA). MoGe-2 is pinned to the last commit before MoGe-3, whose `flex-gemm` dependency needs a CUDA build on Windows.
+Requires an NVIDIA GPU (CUDA). The `.nk` needs Nuke 15 or later (USD 3D system); tested in Nuke 17.1. MoGe-2 is pinned to the last commit before MoGe-3, whose `flex-gemm` dependency needs a CUDA build on Windows.
 
 ## Conventions
 
-OpenCV camera space (X right, Y down, Z forward), MoGe metric units (roughly metres, scale not guaranteed). Invalid pixels are 0 with `mask = 0`. Intrinsics in `geo.json` are normalized (fx by width, fy by height).
+- MoGe files: OpenCV camera space (X right, Y down, Z forward), MoGe metric units (roughly metres, scale not guaranteed). Invalid pixels are 0 with `mask = 0`. Intrinsics in `geo.json` are normalized (fx by width, fy by height).
+- `fit.json`: Z-up world, as in DBS_SceneProjection.
+- USD and Nuke: Y up, the camera looks down −Z, rotation order XYZ. Geometry is grouped under `/structure`, `/objects` and `/backdrop`; the camera is `/cameras/plate_cam` (still) or `/cameras/shot_cam` (tracked, animated).
+- `.dbs_camera.json`: per frame, Nuke's row-major 4×4 world matrix (translation in the last column), focal, haperture, vaperture and win_translate.
 
 ## License
 
-MIT © 2026 David Borrull. MoGe is MIT (DINOv2 parts Apache 2.0).
+MIT © 2026 David Borrull. MoGe is MIT (DINOv2 parts Apache 2.0). SAM 3 is under Meta's SAM License, which allows commercial use; its model weights are downloaded separately under that licence.
