@@ -24,6 +24,7 @@
                 "scikit-learn",
                 "scikit-image",
                 "einops",
+                "usd-core",
                 "triton-windows>=3.3,<3.4; sys_platform == 'win32'"
             ],
             "pip_install_flags": [
@@ -75,6 +76,15 @@
                 "category": "dbs/geometry",
                 "description": "SAM3 masks for a whole label preset (floor, walls, objects) in one pass -> seg.npz + labels.json for DBS Fit Scene",
                 "display_name": "DBS Segment Labels"
+            }
+        },
+        {
+            "class_name": "DbsNukeExport",
+            "file_path": "nuke_export.py",
+            "metadata": {
+                "category": "dbs/geometry",
+                "description": "DBS Fit Scene result -> USD scene + Nuke projection script (.nk, USD 3D system, Nuke 15+)",
+                "display_name": "DBS Nuke Export"
             }
         }
     ]

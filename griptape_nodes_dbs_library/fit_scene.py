@@ -138,6 +138,17 @@ class DbsFitScene(SuccessFailureNode):
         np.save(buf, proxy)
         proxy_path = self._dest(prefix + "_proxy_depth.npy").write_bytes(buf.getvalue()).resolve()
         result["proxy_depth"] = proxy_path.replace("\\", "/")
+        # Round shapes, cutout cards and relief carry triangle meshes that fit.json leaves out:
+        # they go to <prefix>_meshes.npz (<name>__v / <name>__f) for DBS Nuke Export.
+        arrays = {}
+        for p in result["primitives"]:
+            if "vertices" in p:
+                arrays[p["name"] + "__v"] = np.asarray(p["vertices"], np.float32)
+                arrays[p["name"] + "__f"] = np.asarray(p["faces"], np.int32)
+        if arrays:
+            buf = io.BytesIO()
+            np.savez_compressed(buf, **arrays)
+            result["meshes"] = self._dest(prefix + "_meshes.npz").write_bytes(buf.getvalue()).resolve().replace("\\", "/")
         result["source"] = {"geo_npz": npz, "geo_json": js, "seg_npz": seg, "roles": roles}
         fit_json = self._dest(prefix + ".json").write_text(
             json.dumps(geofit.json_safe(result), indent=2, default=float)).resolve()
