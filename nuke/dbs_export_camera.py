@@ -2,7 +2,8 @@
 # MIT License - Copyright (c) 2026 David Borrull. See LICENSE.
 """Export a tracked camera from Nuke for DBS Shot Camera (Griptape Nodes).
 
-In Nuke: select the camera (CameraTracker's camera, a Camera3 / Camera4, one read from an FBX
+Easiest: the DBS_CameraExport node (DBS button of the Nodes toolbar, see dbs_griptape.py).
+By hand: select the camera (CameraTracker's camera, a Camera3 / Camera4, one read from an FBX
 or Alembic...), open the Script Editor, paste this file's contents and run it. It asks where
 to save <name>.dbs_camera.json and writes, for every frame of the script's frame range, the
 camera's evaluated world matrix, focal, film back and window translate. It reads one node only,
@@ -14,7 +15,7 @@ import json
 import nuke
 
 
-def export_camera(cam=None, path=None, first=None, last=None):
+def export_camera(cam=None, path=None, first=None, last=None, quiet=False):
     cam = cam or nuke.selectedNode()
     knobs = cam.knobs()
     if "world_matrix" not in knobs or "focal" not in knobs:
@@ -47,8 +48,10 @@ def export_camera(cam=None, path=None, first=None, last=None):
             "frames": frames}
     with open(path, "w") as f:
         json.dump(data, f, indent=1)
-    nuke.message("DBS camera: %d frames (%d-%d) of %s\n-> %s" % (len(frames), first, last, cam.name(), path))
+    if not quiet:
+        nuke.message("DBS camera: %d frames (%d-%d) of %s\n-> %s" % (len(frames), first, last, cam.name(), path))
     return path
 
 
-export_camera()
+if __name__ == "__main__":   # pasted in the Script Editor
+    export_camera()
