@@ -19,6 +19,15 @@ All nodes are in the **DBS/Geometry** category.
 
 ## Workflows
 
+The library ships two ready-made workflow templates (in `griptape_nodes_dbs_library/workflows/`, listed among Griptape Nodes' templates once the library is added). Each starts with a **Start Flow** whose fields are the only things to fill in and ends with an **End Flow** that returns the files, so it runs as is and can be published as a Nuke gizmo with Foundry's *Publish to Nuke Gizmo*:
+
+| Template | Fill in | Returns |
+|---|---|---|
+| **dbs_template_still_projection** | `plate_path` (one frame on disk), `label_preset`, `geometry`, `file_prefix` | `nk_file`, `usd_file` |
+| **dbs_template_tracked_projection** | the same + `camera_file` (`.dbs_camera.json` or USD) | `nk_file`, `usd_file`, `scale`, `scale_error_px` |
+
+Every DBS node that takes the plate also accepts its file path as text.
+
 **Still projection** (any plate):
 
 ```

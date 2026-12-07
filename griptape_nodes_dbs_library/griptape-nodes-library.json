@@ -119,5 +119,9 @@
                 "display_name": "DBS Nuke Export"
             }
         }
+    ],
+    "workflows": [
+        "workflows/dbs_still_projection.py",
+        "workflows/dbs_tracked_projection.py"
     ]
 }

@@ -35,7 +35,7 @@ class DbsShotCamera(SuccessFailureNode):
             tooltip="The tracked camera: <name>.dbs_camera.json (run nuke/dbs_export_camera.py in Nuke "
                     "with the camera selected) or a .usd/.usda/.usdc with an animated camera."))
         self.add_parameter(Parameter(
-            name="plate", input_types=["ImageArtifact", "ImageUrlArtifact"], type="ImageArtifact",
+            name="plate", input_types=["ImageArtifact", "ImageUrlArtifact", "str"], type="ImageArtifact",
             tooltip="The plate frame (one image of the numbered sequence): its frame number picks the "
                     "camera's frame."))
 

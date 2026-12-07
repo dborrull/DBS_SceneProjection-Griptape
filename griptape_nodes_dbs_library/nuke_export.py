@@ -44,7 +44,7 @@ class DbsNukeExport(SuccessFailureNode):
             name="fit_json", input_types=["str"], type="str", default_value="",
             tooltip="fit.json from DBS Fit Scene."))
         self.add_parameter(Parameter(
-            name="plate", input_types=["ImageArtifact", "ImageUrlArtifact"], type="ImageArtifact",
+            name="plate", input_types=["ImageArtifact", "ImageUrlArtifact", "str"], type="ImageArtifact",
             tooltip="The plate frame the geometry was fitted on (the same image as DBS MoGe Geometry). "
                     "When it is one frame of a numbered sequence, Nuke reads the whole sequence."))
         self.add_parameter(Parameter(

@@ -46,14 +46,14 @@ class DbsTrackScale(SuccessFailureNode):
             name="camera_file", input_types=["str"], type="str", default_value="",
             tooltip="The tracked camera: DBS Shot Camera's camera_path."))
         self.add_parameter(Parameter(
-            name="plate", input_types=["ImageArtifact", "ImageUrlArtifact"], type="ImageArtifact",
+            name="plate", input_types=["ImageArtifact", "ImageUrlArtifact", "str"], type="ImageArtifact",
             tooltip="The plate frame MoGe ran on; the other frames are read from its sequence on disk."))
         self.add_parameter(Parameter(
             name="num_frames", input_types=["int"], type="int", default_value=8,
             tooltip="Other frames to match against (24, 12, 6 and 48 frames away, before and after).",
             traits={Slider(min_val=1, max_val=8)}))
         self.add_parameter(Parameter(
-            name="file_prefix", input_types=["str"], type="str", default_value="track_scale",
+            name="file_prefix", input_types=["str"], type="str", default_value="dbs",
             tooltip="Name prefix of the file written to the project's outputs."))
 
         for name_, type_, tip in (
@@ -107,7 +107,7 @@ class DbsTrackScale(SuccessFailureNode):
         cam_path = self.get_parameter_value("camera_file").replace("\\", "/")
         plate = plate_io.plate_file(self.get_parameter_value("plate"))
         n = int(self.get_parameter_value("num_frames") or 4)
-        prefix = (self.get_parameter_value("file_prefix") or "track_scale").strip()
+        prefix = (self.get_parameter_value("file_prefix") or "dbs").strip()
 
         camera = shot_camera.load_camera(cam_path)
         seq, first, last, ref = nuke_scene.plate_sequence(plate)
@@ -151,7 +151,7 @@ class DbsTrackScale(SuccessFailureNode):
             log("WARNING: median error above 3 px: the scale is unreliable.")
 
         res.update({"camera_file": cam_path, "geo_npz": npz, "plate": plate})
-        out = self._dest(prefix + ".json").write_text(json.dumps(res, indent=1, default=float)).resolve()
+        out = self._dest(prefix + "_track_scale.json").write_text(json.dumps(res, indent=1, default=float)).resolve()
         return {"scale_json": out.replace("\\", "/"), "scale": round(res["scale"], 6),
                 "median_px": round(res["median_px"], 3), "matches": res["matches"]}
 

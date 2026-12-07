@@ -56,7 +56,7 @@ class DbsSegmentLabels(SuccessFailureNode):
 
         presets = sorted(label_lib.list_presets())
         self.add_parameter(Parameter(
-            name="input_image", input_types=["ImageArtifact", "ImageUrlArtifact"], type="ImageArtifact",
+            name="input_image", input_types=["ImageArtifact", "ImageUrlArtifact", "str"], type="ImageArtifact",
             tooltip="The plate frame (the same one DBS MoGe Geometry reads)."))
         self.add_parameter(Parameter(
             name="preset", input_types=["str"], type="str", default_value="urban",
@@ -243,6 +243,11 @@ def _configure_triton_cc() -> None:
 
 
 def _artifact_to_pil(artifact: Any) -> Image.Image:
+    if isinstance(artifact, str) and artifact.strip():
+        # A file path (e.g. from a Start Flow text parameter or a Nuke gizmo knob).
+        path = artifact.strip().strip('"')
+        path = path if os.path.isfile(path) else File(path).resolve()
+        return Image.open(path).convert("RGB")
     if isinstance(artifact, dict) and isinstance(artifact.get("value"), str):
         return Image.open(io.BytesIO(File(artifact["value"]).read_bytes())).convert("RGB")
     if isinstance(artifact, ImageUrlArtifact):

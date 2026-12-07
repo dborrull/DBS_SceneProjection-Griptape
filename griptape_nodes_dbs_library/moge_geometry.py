@@ -11,6 +11,7 @@ Conventions (MoGe / OpenCV camera space): X right, Y down, Z forward, units = Mo
 
 import asyncio
 import io
+import os
 import json
 import logging
 import math
@@ -47,7 +48,7 @@ class DbsMoGeGeometry(SuccessFailureNode):
         self._model_repo_parameter.add_input_parameters()
 
         self.add_parameter(Parameter(
-            name="input_image", input_types=["ImageArtifact", "ImageUrlArtifact"], type="ImageArtifact",
+            name="input_image", input_types=["ImageArtifact", "ImageUrlArtifact", "str"], type="ImageArtifact",
             tooltip="The plate frame (sRGB / display-referred, as MoGe was trained on)."))
         self.add_parameter(Parameter(
             name="fov_x", input_types=["float"], type="float", default_value=0.0,
@@ -266,6 +267,11 @@ def exr_bytes(channels: dict) -> bytes:
 
 
 def _artifact_to_pil(artifact: Any) -> Image.Image:
+    if isinstance(artifact, str) and artifact.strip():
+        # A file path (e.g. from a Start Flow text parameter or a Nuke gizmo knob).
+        path = artifact.strip().strip('"')
+        path = path if os.path.isfile(path) else File(path).resolve()
+        return Image.open(path).convert("RGB")
     if isinstance(artifact, dict) and isinstance(artifact.get("value"), str):
         return Image.open(io.BytesIO(File(artifact["value"]).read_bytes())).convert("RGB")
     if isinstance(artifact, ImageUrlArtifact):
