@@ -26,6 +26,8 @@ The library ships two ready-made workflow templates (in `griptape_nodes_dbs_libr
 | **dbs_template_still_projection** | `plate_path` (one frame on disk, with a browse button), `label_preset` and `geometry` (drop-down menus), `file_prefix` (optional) | `nk_file`, `usd_file` |
 | **dbs_template_tracked_projection** | the same + `camera_file` (`.dbs_camera.json` or USD) | `nk_file`, `usd_file`, `scale`, `scale_error_px` |
 
+![The tracked template in the Griptape Nodes editor: Inputs (browse buttons for the plate and the camera, drop-down menus for the preset and the geometry), DBS Shot Camera, DBS Segment Labels, DBS MoGe Geometry, DBS Fit Scene, DBS Track Scale, DBS Nuke Export and Outputs](docs/tracked_template.png)
+
 Every DBS node that takes the plate also accepts its file path as text. `file_prefix` is optional everywhere: left empty, the files are named after the plate (`shot.1500.png` → `shot_1500…`). An empty plate or camera stops the run with a message saying where to fill it in.
 
 **Still projection** (any plate):
