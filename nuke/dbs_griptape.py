@@ -43,7 +43,8 @@ Group {
  tile_color 0x3f7f6fff
  note_font "Verdana Bold"
  addUserKnob {20 dbs l "DBS Griptape"}
- addUserKnob {26 _help l "" +STARTLINE T "Input 'plate': the plate's Read. Input 'camera': the tracked camera (none: still projection).\nGo to the frame to project and press Run. Needs the Griptape Nodes engine running (gtn engine)."}
+ addUserKnob {26 _help l "" +STARTLINE T "Input 'plate': the plate (a Read, or the undistorted plate). Input 'camera': the tracked camera (none: still projection).\nGo to the frame to project and press Run. Needs the Griptape Nodes engine running (gtn engine)."}
+ addUserKnob {22 test_connection l "Test connection" t "Is the Griptape Nodes engine running, and has it the DBS Library?" T "import dbs_griptape\ndbs_griptape.test_connection()" +STARTLINE}
  addUserKnob {4 label_preset l "label preset" M {urban interior exterior all}}
  addUserKnob {4 geometry l geometry M {shapes boxes cards relief}}
  addUserKnob {1 file_prefix l "file prefix" t "Empty: named after the plate (shot.1500.png -> shot_1500)."}
@@ -133,7 +134,7 @@ def _gpu():
 
 
 def test_connection():
-    """DBS > Griptape: test connection. Is the Griptape Nodes engine running, and has it the DBS Library?"""
+    """The node's Test connection button. Is the Griptape Nodes engine running, and has it the DBS Library?"""
     try:
         v = request({"request_type": "GetEngineVersionRequest"}, timeout=30)
         libs = request({"request_type": "ListRegisteredLibrariesRequest"}, timeout=30).get("libraries") or []
@@ -170,19 +171,50 @@ def _camera_path(cam):
     return os.path.join(folder, cam.name() + ".dbs_camera.json").replace("\\", "/")
 
 
+def _script_folder_and_stem():
+    script = nuke.root().name()
+    if script and script != "Root":
+        return os.path.dirname(script), os.path.splitext(os.path.basename(script))[0]
+    return os.path.expanduser("~"), "untitled"
+
+
+def _plate_frame(src, frame):
+    """The plate image at this frame, as a file. A Read straight in: its own file. Anything else
+    (a LensDistortion undistort, a Dot, a grade...): that node's image, rendered to a PNG next to
+    the script, so the frame is the one the tracked camera was solved on."""
+    if src.Class() == "Read":
+        path = nuke.filename(src, nuke.REPLACE)
+        if not path or not os.path.isfile(path):
+            raise ValueError("The plate frame is not on disk:\n%s" % path)
+        return path.replace("\\", "/")
+    folder, stem = _script_folder_and_stem()
+    path = os.path.join(folder, "%s_plate.%04d.png" % (stem, frame)).replace("\\", "/")
+    with nuke.root():
+        w = nuke.nodes.Write(file=path, file_type="png", channels="rgb")
+        w.setInput(0, src)
+        try:
+            nuke.execute(w, frame, frame)
+        finally:
+            nuke.delete(w)
+    if not os.path.isfile(path):
+        raise ValueError("Nuke did not write %s" % path)
+    return path
+
+
 def run(node):
     if node["_workflow_id"].value():
         nuke.message("It is already running.")
         return
-    read, cam = node.input(0), node.input(1)
-    if read is None or "file" not in read.knobs():
-        nuke.message("Connect the plate's Read to the 'plate' input.")
+    src, cam = node.input(0), node.input(1)
+    if src is None:
+        nuke.message("Connect the plate (a Read, or any node: an undistort, a grade...) to the 'plate' input.")
         return
-    plate = nuke.filename(read, nuke.REPLACE)     # the Read's file at the current frame
-    if not plate or not os.path.isfile(plate):
-        nuke.message("The plate frame is not on disk:\n%s" % plate)
+    try:
+        plate = _plate_frame(src, int(nuke.frame()))
+    except Exception as e:
+        nuke.message("Could not get the plate frame:\n%s" % e)
         return
-    inputs = {"plate_path": plate.replace("\\", "/"), "label_preset": node["label_preset"].value(),
+    inputs = {"plate_path": plate, "label_preset": node["label_preset"].value(),
               "geometry": node["geometry"].value(), "file_prefix": node["file_prefix"].value().strip()}
     if cam is not None:
         if "world_matrix" not in cam.knobs() or "focal" not in cam.knobs():
@@ -299,4 +331,3 @@ def create():
 def install_menu():
     tb = nuke.menu("Nodes").addMenu("DBS", icon="DBS.png")
     tb.addCommand(NAME, "import dbs_griptape; dbs_griptape.create()")
-    tb.addCommand("Griptape: test connection", "import dbs_griptape; dbs_griptape.test_connection()")
