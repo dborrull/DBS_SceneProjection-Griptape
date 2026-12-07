@@ -1,3 +1,5 @@
+![DBS_GriptapeNodes: one plate frame to a projection setup in Nuke](docs/images/banner.jpg)
+
 # DBS_GriptapeNodes
 
 A [Griptape Nodes](https://www.griptapenodes.com/) library for compositors: from one frame of a plate to a projection-ready 3D setup in Nuke, with no ComfyUI or Blender in between. With a tracked camera, the setup is placed in the track's world and renders through the shot camera.
