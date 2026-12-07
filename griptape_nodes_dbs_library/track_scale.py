@@ -27,6 +27,8 @@ _CORE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "geoproj_core")
 if _CORE not in sys.path:
     sys.path.insert(0, _CORE)
 
+import plate_io  # noqa: E402  (geoproj_core)
+
 logger = logging.getLogger("dbs_nodes_library")
 
 SPREAD_WARN = 0.25   # reliable frames' scales further apart than this (relative): the track or MoGe is off
@@ -44,7 +46,8 @@ class DbsTrackScale(SuccessFailureNode):
             tooltip="geo.npz from DBS MoGe Geometry (run with the shot camera's fov_x)."))
         self.add_parameter(Parameter(
             name="camera_file", input_types=["str"], type="str", default_value="",
-            tooltip="The tracked camera: DBS Shot Camera's camera_path."))
+            tooltip="The tracked camera: DBS Shot Camera's camera_path.",
+            traits={plate_io.camera_picker()}))
         self.add_parameter(Parameter(
             name="plate", input_types=["ImageArtifact", "ImageUrlArtifact", "str"], type="ImageArtifact",
             tooltip="The plate frame MoGe ran on; the other frames are read from its sequence on disk."))
@@ -53,8 +56,8 @@ class DbsTrackScale(SuccessFailureNode):
             tooltip="Other frames to match against (24, 12, 6 and 48 frames away, before and after).",
             traits={Slider(min_val=1, max_val=8)}))
         self.add_parameter(Parameter(
-            name="file_prefix", input_types=["str"], type="str", default_value="dbs",
-            tooltip="Name prefix of the file written to the project's outputs."))
+            name="file_prefix", input_types=["str"], type="str", default_value="",
+            tooltip=plate_io.PREFIX_TIP))
 
         for name_, type_, tip in (
             ("scale_json", "str", "Scale result for DBS Nuke Export."),
@@ -73,12 +76,17 @@ class DbsTrackScale(SuccessFailureNode):
 
     def validate_before_node_run(self) -> list[Exception] | None:
         errors = []
-        for p, src in (("geo_npz", "DBS MoGe Geometry's geo_npz"), ("camera_file", "DBS Shot Camera's camera_path")):
-            v = self.get_parameter_value(p)
-            if not v or not os.path.isfile(v):
-                errors.append(ValueError("'%s' is not a file: connect %s." % (p, src)))
+        v = self.get_parameter_value("geo_npz")
+        if not v or not os.path.isfile(v):
+            errors.append(ValueError("'geo_npz' is not a file: connect DBS MoGe Geometry's geo_npz."))
+        cam = self.get_parameter_value("camera_file")
+        if not cam:
+            errors.append(plate_io.missing("The tracked camera", "connect DBS Shot Camera's camera_path to "
+                                           "'camera_file' or pick the file"))
+        elif not os.path.isfile(cam):
+            errors.append(ValueError("The tracked camera file does not exist: %s" % cam))
         if not self.get_parameter_value("plate"):
-            errors.append(ValueError("Connect the plate image to 'plate'."))
+            errors.append(plate_io.missing("The plate", "connect the plate image (or its file path) to 'plate'"))
         return errors or None
 
     async def aprocess(self) -> None:
@@ -107,7 +115,7 @@ class DbsTrackScale(SuccessFailureNode):
         cam_path = self.get_parameter_value("camera_file").replace("\\", "/")
         plate = plate_io.plate_file(self.get_parameter_value("plate"))
         n = int(self.get_parameter_value("num_frames") or 4)
-        prefix = (self.get_parameter_value("file_prefix") or "dbs").strip()
+        prefix = plate_io.file_prefix(self.get_parameter_value("file_prefix"), plate, "dbs")
 
         camera = shot_camera.load_camera(cam_path)
         seq, first, last, ref = nuke_scene.plate_sequence(plate)

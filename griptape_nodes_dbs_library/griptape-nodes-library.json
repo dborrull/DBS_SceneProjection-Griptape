@@ -59,8 +59,8 @@
             "dbs/geometry": {
                 "color": "border-teal-500",
                 "title": "DBS/Geometry",
-                "description": "Plate geometry for projections",
-                "icon": "box"
+                "description": "DBS tools: plate geometry and Nuke projection setups",
+                "icon": "projector"
             }
         }
     ],
@@ -71,7 +71,12 @@
             "metadata": {
                 "category": "dbs/geometry",
                 "description": "One plate frame -> metric points, depth, normals and camera with MoGe-2 (writes DBS_SceneProjection's geo.npz / geo.json / geo.exr)",
-                "display_name": "DBS MoGe Geometry"
+                "display_name": "DBS MoGe Geometry",
+                "icon": "mountain",
+                "color": "border-teal-500",
+                "tags": [
+                    "DBS"
+                ]
             }
         },
         {
@@ -80,7 +85,12 @@
             "metadata": {
                 "category": "dbs/geometry",
                 "description": "MoGe geometry (+ optional labelled masks) -> projection camera, floor, walls and objects with DBS_SceneProjection's fit (fit.json)",
-                "display_name": "DBS Fit Scene"
+                "display_name": "DBS Fit Scene",
+                "icon": "box",
+                "color": "border-teal-500",
+                "tags": [
+                    "DBS"
+                ]
             }
         },
         {
@@ -89,7 +99,12 @@
             "metadata": {
                 "category": "dbs/geometry",
                 "description": "SAM3 masks for a whole label preset (floor, walls, objects) in one pass -> seg.npz + labels.json for DBS Fit Scene",
-                "display_name": "DBS Segment Labels"
+                "display_name": "DBS Segment Labels",
+                "icon": "scissors",
+                "color": "border-teal-500",
+                "tags": [
+                    "DBS"
+                ]
             }
         },
         {
@@ -98,7 +113,12 @@
             "metadata": {
                 "category": "dbs/geometry",
                 "description": "Tracked camera (.dbs_camera.json from Nuke, or USD) at the plate's frame -> its lens as fov_x for DBS MoGe Geometry",
-                "display_name": "DBS Shot Camera"
+                "display_name": "DBS Shot Camera",
+                "icon": "video",
+                "color": "border-teal-500",
+                "tags": [
+                    "DBS"
+                ]
             }
         },
         {
@@ -107,7 +127,12 @@
             "metadata": {
                 "category": "dbs/geometry",
                 "description": "MoGe geometry + tracked camera + plate sequence -> scale between MoGe and the track (reprojection of matched points)",
-                "display_name": "DBS Track Scale"
+                "display_name": "DBS Track Scale",
+                "icon": "ruler",
+                "color": "border-teal-500",
+                "tags": [
+                    "DBS"
+                ]
             }
         },
         {
@@ -116,7 +141,12 @@
             "metadata": {
                 "category": "dbs/geometry",
                 "description": "DBS Fit Scene result (+ optional tracked camera and scale) -> USD scene + Nuke projection script (.nk, USD 3D system, Nuke 15+)",
-                "display_name": "DBS Nuke Export"
+                "display_name": "DBS Nuke Export",
+                "icon": "projector",
+                "color": "border-teal-500",
+                "tags": [
+                    "DBS"
+                ]
             }
         }
     ],

@@ -21,6 +21,8 @@ _CORE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "geoproj_core")
 if _CORE not in sys.path:
     sys.path.insert(0, _CORE)
 
+import plate_io  # noqa: E402  (geoproj_core)
+
 logger = logging.getLogger("dbs_nodes_library")
 
 
@@ -33,7 +35,8 @@ class DbsShotCamera(SuccessFailureNode):
         self.add_parameter(Parameter(
             name="camera_file", input_types=["str"], type="str", default_value="",
             tooltip="The tracked camera: <name>.dbs_camera.json (run nuke/dbs_export_camera.py in Nuke "
-                    "with the camera selected) or a .usd/.usda/.usdc with an animated camera."))
+                    "with the camera selected) or a .usd/.usda/.usdc with an animated camera.",
+            traits={plate_io.camera_picker()}))
         self.add_parameter(Parameter(
             name="plate", input_types=["ImageArtifact", "ImageUrlArtifact", "str"], type="ImageArtifact",
             tooltip="The plate frame (one image of the numbered sequence): its frame number picks the "
@@ -57,10 +60,12 @@ class DbsShotCamera(SuccessFailureNode):
     def validate_before_node_run(self) -> list[Exception] | None:
         errors = []
         cam = self.get_parameter_value("camera_file")
-        if not cam or not os.path.isfile(cam):
-            errors.append(ValueError("'camera_file' is not a file: give the .dbs_camera.json or the USD."))
+        if not cam:
+            errors.append(plate_io.missing("The tracked camera", "pick the .dbs_camera.json or USD in 'camera_file'"))
+        elif not os.path.isfile(cam):
+            errors.append(ValueError("The tracked camera file does not exist: %s" % cam))
         if not self.get_parameter_value("plate"):
-            errors.append(ValueError("Connect the plate image to 'plate'."))
+            errors.append(plate_io.missing("The plate", "connect the plate image (or its file path) to 'plate'"))
         return errors or None
 
     async def aprocess(self) -> None:

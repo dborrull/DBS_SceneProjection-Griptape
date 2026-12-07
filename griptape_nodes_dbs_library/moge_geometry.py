@@ -16,6 +16,7 @@ import json
 import logging
 import math
 import struct
+import sys
 from typing import Any
 
 import numpy as np
@@ -30,6 +31,11 @@ from griptape_nodes.files.project_file import ProjectFileDestination
 from griptape_nodes.traits.slider import Slider
 from huggingface_hub import try_to_load_from_cache
 from PIL import Image
+
+_CORE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "geoproj_core")
+if _CORE not in sys.path:
+    sys.path.insert(0, _CORE)
+import plate_io  # noqa: E402  (geoproj_core)
 
 logger = logging.getLogger("dbs_nodes_library")
 
@@ -58,8 +64,8 @@ class DbsMoGeGeometry(SuccessFailureNode):
             tooltip="0-9: detail of the inference (9 = most detail, slowest).",
             traits={Slider(min_val=0, max_val=9)}))
         self.add_parameter(Parameter(
-            name="file_prefix", input_types=["str"], type="str", default_value="moge",
-            tooltip="Name prefix of the files written to the project's outputs."))
+            name="file_prefix", input_types=["str"], type="str", default_value="",
+            tooltip=plate_io.PREFIX_TIP))
 
         for name_, type_, tip in (
             ("depth_preview", "ImageUrlArtifact", "Inverse depth, near = bright (preview only)."),
@@ -83,7 +89,7 @@ class DbsMoGeGeometry(SuccessFailureNode):
     def validate_before_node_run(self) -> list[Exception] | None:
         errors = list(self._model_repo_parameter.validate_before_node_run() or [])
         if not self.get_parameter_value("input_image"):
-            errors.append(ValueError("Connect a plate image to 'input_image'."))
+            errors.append(plate_io.missing("The plate", "connect a plate image (or its file path) to 'input_image'"))
         return errors or None
 
     async def aprocess(self) -> None:
@@ -92,7 +98,8 @@ class DbsMoGeGeometry(SuccessFailureNode):
             image = _artifact_to_pil(self.get_parameter_value("input_image"))
             fov_x = float(self.get_parameter_value("fov_x") or 0.0)
             level = int(self.get_parameter_value("resolution_level"))
-            prefix = (self.get_parameter_value("file_prefix") or "moge").strip()
+            prefix = plate_io.file_prefix(self.get_parameter_value("file_prefix"),
+                                          self.get_parameter_value("input_image"), "moge")
             self.log_params.append_to_logs("Image %dx%d, resolution level %d, fov_x %s\n"
                                            % (image.width, image.height, level, fov_x or "estimated"))
 

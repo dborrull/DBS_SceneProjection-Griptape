@@ -65,8 +65,9 @@ class DbsFitScene(SuccessFailureNode):
             name="camera_height", input_types=["float"], type="float", default_value=0.0,
             tooltip="Known camera height above the floor in metres, to set the scale. 0 = keep MoGe's."))
         self.add_parameter(Parameter(
-            name="file_prefix", input_types=["str"], type="str", default_value="fit",
-            tooltip="Name prefix of the files written to the project's outputs."))
+            name="file_prefix", input_types=["str"], type="str", default_value="",
+            tooltip="Name prefix of the files written to the project's outputs. Empty: named after "
+                    "MoGe's geo_npz (that is, after the plate)."))
 
         for name_, type_, tip in (
             ("fit_preview", "ImageUrlArtifact", "MoGe depth (left) and the fitted geometry's depth (right)."),
@@ -125,7 +126,9 @@ class DbsFitScene(SuccessFailureNode):
         geometry = self.get_parameter_value("geometry") or "shapes"
         step = int(self.get_parameter_value("step") or geofit.DEFAULT_STEP)
         height = float(self.get_parameter_value("camera_height") or 0.0) or None
-        prefix = (self.get_parameter_value("file_prefix") or "fit").strip()
+        import plate_io
+
+        prefix = plate_io.file_prefix(self.get_parameter_value("file_prefix"), npz, "fit")
 
         self.log_params.append_to_logs("Fitting %s, step %d px, %s...\n"
                                        % (geometry, step, "labelled" if seg else "geometry only"))

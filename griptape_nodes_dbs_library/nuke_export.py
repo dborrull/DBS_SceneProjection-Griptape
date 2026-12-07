@@ -31,6 +31,8 @@ _CORE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "geoproj_core")
 if _CORE not in sys.path:
     sys.path.insert(0, _CORE)
 
+import plate_io  # noqa: E402  (geoproj_core)
+
 logger = logging.getLogger("dbs_nodes_library")
 
 
@@ -49,13 +51,14 @@ class DbsNukeExport(SuccessFailureNode):
                     "When it is one frame of a numbered sequence, Nuke reads the whole sequence."))
         self.add_parameter(Parameter(
             name="camera_file", input_types=["str"], type="str", default_value="",
-            tooltip="Optional: the tracked camera (DBS Shot Camera's camera_path). Needs scale_json."))
+            tooltip="Optional: the tracked camera (DBS Shot Camera's camera_path). Needs scale_json.",
+            traits={plate_io.camera_picker()}))
         self.add_parameter(Parameter(
             name="scale_json", input_types=["str"], type="str", default_value="",
             tooltip="Optional: DBS Track Scale's scale_json, with camera_file."))
         self.add_parameter(Parameter(
-            name="file_prefix", input_types=["str"], type="str", default_value="nuke",
-            tooltip="Name prefix of the files written to the project's outputs."))
+            name="file_prefix", input_types=["str"], type="str", default_value="",
+            tooltip=plate_io.PREFIX_TIP))
 
         for name_, type_, tip in (
             ("nk_file", "str", "Nuke script: File > Open it in Nuke 15+ (USD 3D system)."),
@@ -77,7 +80,7 @@ class DbsNukeExport(SuccessFailureNode):
         if not fit or not os.path.isfile(fit):
             errors.append(ValueError("'fit_json' is not a file: connect DBS Fit Scene's fit_json."))
         if not self.get_parameter_value("plate"):
-            errors.append(ValueError("Connect the plate image to 'plate'."))
+            errors.append(plate_io.missing("The plate", "connect the plate image (or its file path) to 'plate'"))
         cam, sc = self.get_parameter_value("camera_file"), self.get_parameter_value("scale_json")
         if bool(cam) != bool(sc):
             errors.append(ValueError("camera_file and scale_json go together: connect both (tracked camera) "
@@ -104,13 +107,12 @@ class DbsNukeExport(SuccessFailureNode):
 
     def _export(self) -> dict:
         import nuke_scene  # from geoproj_core
-        import plate_io
         import shot_camera
 
         log = self.log_params.append_to_logs
         fit_path = self.get_parameter_value("fit_json")
-        prefix = (self.get_parameter_value("file_prefix") or "nuke").strip()
         plate = plate_io.plate_file(self.get_parameter_value("plate"))
+        prefix = plate_io.file_prefix(self.get_parameter_value("file_prefix"), plate, "nuke")
         fit = nuke_scene.load_fit(fit_path)
         seq, first, last, ref = nuke_scene.plate_sequence(plate)
 

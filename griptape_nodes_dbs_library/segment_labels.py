@@ -35,6 +35,7 @@ _CORE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "geoproj_core")
 if _CORE not in sys.path:
     sys.path.insert(0, _CORE)
 import labels as label_lib  # noqa: E402  (geoproj_core: presets and the text:role syntax)
+import plate_io  # noqa: E402
 
 logger = logging.getLogger("dbs_nodes_library")
 
@@ -71,8 +72,8 @@ class DbsSegmentLabels(SuccessFailureNode):
             name="confidence_threshold", input_types=["float"], type="float", default_value=0.35,
             tooltip="Minimum SAM3 score for a mask.", traits={Slider(min_val=0.05, max_val=0.95)}))
         self.add_parameter(Parameter(
-            name="file_prefix", input_types=["str"], type="str", default_value="seg",
-            tooltip="Name prefix of the files written to the project's outputs."))
+            name="file_prefix", input_types=["str"], type="str", default_value="",
+            tooltip=plate_io.PREFIX_TIP))
 
         for name_, type_, tip in (
             ("seg_preview", "ImageUrlArtifact", "Masks over the plate, coloured by role, with their labels."),
@@ -93,7 +94,7 @@ class DbsSegmentLabels(SuccessFailureNode):
     def validate_before_node_run(self) -> list[Exception] | None:
         errors = list(self._model_repo_parameter.validate_before_node_run() or [])
         if not self.get_parameter_value("input_image"):
-            errors.append(ValueError("Connect a plate image to 'input_image'."))
+            errors.append(plate_io.missing("The plate", "connect a plate image (or its file path) to 'input_image'"))
         try:
             if not self._labels():
                 errors.append(ValueError("No labels: pick a preset or write extra labels."))
@@ -137,7 +138,8 @@ class DbsSegmentLabels(SuccessFailureNode):
         img = _artifact_to_pil(self.get_parameter_value("input_image"))
         W, H = img.size
         thr = float(self.get_parameter_value("confidence_threshold"))
-        prefix = (self.get_parameter_value("file_prefix") or "seg").strip()
+        prefix = plate_io.file_prefix(self.get_parameter_value("file_prefix"),
+                                      self.get_parameter_value("input_image"), "seg")
         self.log_params.append_to_logs("%d labels on %dx%d (preset '%s')\n"
                                        % (len(names), W, H, self.get_parameter_value("preset")))
 

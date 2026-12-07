@@ -6,7 +6,7 @@ Built on the ideas of [DBS_SceneProjection](https://github.com/dborrull/DBS_Scen
 
 ## Nodes
 
-All nodes are in the **DBS/Geometry** category.
+All nodes are in the **DBS/Geometry** category, in DBS teal.
 
 | Node | What it does |
 |---|---|
@@ -23,10 +23,10 @@ The library ships two ready-made workflow templates (in `griptape_nodes_dbs_libr
 
 | Template | Fill in | Returns |
 |---|---|---|
-| **dbs_template_still_projection** | `plate_path` (one frame on disk), `label_preset`, `geometry`, `file_prefix` | `nk_file`, `usd_file` |
+| **dbs_template_still_projection** | `plate_path` (one frame on disk, with a browse button), `label_preset` and `geometry` (drop-down menus), `file_prefix` (optional) | `nk_file`, `usd_file` |
 | **dbs_template_tracked_projection** | the same + `camera_file` (`.dbs_camera.json` or USD) | `nk_file`, `usd_file`, `scale`, `scale_error_px` |
 
-Every DBS node that takes the plate also accepts its file path as text.
+Every DBS node that takes the plate also accepts its file path as text. `file_prefix` is optional everywhere: left empty, the files are named after the plate (`shot.1500.png` → `shot_1500…`). An empty plate or camera stops the run with a message saying where to fill it in.
 
 **Still projection** (any plate):
 

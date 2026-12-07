@@ -3,8 +3,44 @@
 """The plate on disk: its file path from a Griptape image artifact, and reading frames of it."""
 
 import os
+import re
 
 import numpy as np
+
+PREFIX_TIP = ("Name prefix of the files written to the project's outputs. Empty: named after the "
+              "plate (e.g. shot.1500.png -> shot_1500).")
+CAMERA_EXTENSIONS = [".json", ".usd", ".usda", ".usdc"]
+PLATE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".exr", ".tif", ".tiff", ".dpx"]
+# A template's Start Flow ("Inputs") feeds these: an empty field there arrives here empty.
+FROM_INPUTS = " In a DBS template, fill it in the Inputs node (the Start Flow at the left)."
+
+
+def missing(what, here):
+    """Error for an empty or wrong input, pointing at where to fill it in."""
+    return ValueError("%s is missing: %s.%s" % (what, here, FROM_INPUTS))
+
+
+def camera_picker():
+    """Browse button for a tracked camera file."""
+    from griptape_nodes.traits.file_system_picker import FileSystemPicker
+
+    return FileSystemPicker(allow_files=True, allow_directories=False, file_extensions=CAMERA_EXTENSIONS)
+
+
+def file_prefix(value, source, fallback):
+    """The file_prefix to use: the one given, else a name from the plate (or a file made from
+    it): 'shot.1500.png' -> 'shot_1500', 'shot_1500_geo_v002.npz' -> 'shot_1500'."""
+    value = (value or "").strip()
+    if value:
+        return value
+    try:
+        path = source if isinstance(source, str) and os.path.isfile(source) else plate_file(source)
+    except Exception:
+        return fallback
+    stem = os.path.splitext(os.path.basename(path))[0]
+    stem = re.sub(r"(_geo)?(_v\d+)?$", "", stem)
+    stem = re.sub(r"[^\w-]+", "_", stem).strip("_")
+    return stem or fallback
 
 
 def plate_file(artifact):
