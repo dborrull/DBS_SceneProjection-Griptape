@@ -225,7 +225,7 @@ def _q(s):
 
 
 def _nk_string(s):
-    s = s.replace("\\", "\\\\").replace('"', '\\"').replace("[", "\\[").replace("]", "\\]")
+    s = s.replace("\\", "\\\\").replace('"', '\\"').replace("[", "\\[").replace("]", "\\]").replace("$", "\\$")
     return '"%s"' % s.replace("\n", "\\n")
 
 
@@ -242,6 +242,88 @@ ISOLATE_CALLBACK = (
     "    nuke.knob(g + '.Isolate.mask_patterns', mask or '/*')\n"
     "    nuke.knob(g + '.Isolate.disable', 'false' if mask else 'true')\n"
     "_dbs_isolate(nuke.thisKnob())\n")
+
+
+# Group button 'extract for paint' (David's paint layout, as in DBS_SceneProjection): pastes beside
+# the Group, in a backdrop, loose nodes projecting onto what 'show only' / 'pattern' picks:
+#     plate -> FrameHold -> RotoPaint (paint here) -> Project <- camera
+#     -> that geometry only -> ScanlineRender2 through the render camera.
+# Self-contained (nothing to install in Nuke). The cameras and the transform are linked to the
+# Group's own nodes by expression, so 'scene scale' still drives them. Two Node objects (the
+# Group, the graph it is in): fine in Nuke Non-commercial.
+EXTRACT_SCRIPT = r"""
+def _dbs_extract(g):
+    import fnmatch, re
+    full, name = g.fullName(), g.name()
+    K = lambda k: nuke.knob(full + '.' + k)
+    prims = [tuple(x.split('/', 1)) for x in K('dbs_prims').split()]
+    pat, sel = K('show_pattern').strip(), K('show_only')
+    if pat:
+        toks = [t if t.startswith('/') else '*/' + t for t in pat.split()]
+        chosen = [p for p in prims if any(fnmatch.fnmatchcase(q, t) for t in toks for q in ('/' + p[0], '/%s/%s' % p))]
+    elif sel == 'all':
+        chosen = list(prims)
+    elif sel.endswith('/*'):
+        chosen = [p for p in prims if p[0] == sel[:-2]]
+    else:
+        chosen = [p for p in prims if '%s/%s' % p == sel]
+    if not chosen:
+        nuke.message('DBS: the pattern matches nothing. Names are like card_*, wall_2 or structure (see show only).' if pat
+                     else 'DBS: pick an object or group in show only (or type a pattern) first.')
+        return
+    tag = chosen[0][1] if len(chosen) == 1 else (pat.split()[0] if pat else sel)
+    tag = re.sub(r'\W+', '_', tag).strip('_') or 'all'
+    parent = full.rsplit('.', 1)[0] if '.' in full else ''
+    pre = parent + '.' if parent else ''
+    p, i = tag, 1
+    while nuke.exists(pre + p + '_Render'):
+        i += 1
+        p = '%s_%d' % (tag, i)
+    plate = nuke.tcl('full_name [input root.%s 0]' % full)
+    ref, shot = int(float(K('dbs_ref'))), K('dbs_shot') == '1'
+    n = int(float(K('dbs_extracts') or 0))
+    x, y = int(float(K('xpos'))) + 200 + 640 * n, int(float(K('ypos'))) - 100
+    paths = ' '.join('/%s/%s' % c for c in chosen)
+    link = lambda node, k, ch: '{%s}' % ' '.join('{%s.%s.%s%s}' % (name, node, k, '.' + c if c else '') for c in ch)
+    cam = lambda node: ('  translate ' + link(node, 'translate', 'xyz') + '\n  rotate ' + link(node, 'rotate', 'xyz') +
+                        '\n  rot_order XYZ\n  focal ' + link(node, 'focal', [''])[1:-1] + '\n  haperture ' +
+                        link(node, 'haperture', [''])[1:-1] + '\n  vaperture ' + link(node, 'vaperture', [''])[1:-1] +
+                        '\n  win_translate ' + link(node, 'win_translate', 'uv') + '\n')
+    at = lambda dx, dy: '  xpos %d\n  ypos %d\n' % (x + dx, y + dy)
+    t = ' BackdropNode {\n  inputs 0\n  name %s_Backdrop\n  label "paint %s frame %d"\n  note_font_size 42\n' % (p, p, ref)
+    t += '  tile_color 0x7fbfb2ff\n  bdwidth 600\n  bdheight 720\n' + at(0, 0) + ' }\n'
+    t += ('push [node root.%s]\n' % plate) if plate not in ('', '0') else 'push 0\n'
+    t += ' FrameHold {\n  first_frame %d\n  name %s_Hold\n' % (ref, p) + at(170, 100) + ' }\n'
+    t += ' RotoPaint {\n  output rgb\n  label "paint here"\n  name %s_Paint\n' % p + at(170, 170) + ' }\nset N_paint [stack 0]\n'
+    t += ' Camera4 {\n  inputs 0\n' + cam('Camera') + '  label "projection camera (linked)"\n  name %s_Camera\n' % p + at(420, 220) + ' }\nset N_cam [stack 0]\n'
+    t += 'push $N_cam\npush $N_paint\n Project3DShader {\n  inputs 2\n  project_on front\n  name %s_Project\n' % p + at(170, 240) + ' }\nset N_proj [stack 0]\n'
+    t += ' GeoImport {\n  inputs 0\n  file "%s"\n  name %s_Geo\n' % (K('dbs_usd'), p) + at(20, 310) + ' }\nset N_geo [stack 0]\n'
+    t += 'push $N_proj\npush $N_geo\n GeoBindMaterial {\n  inputs 2\n  mask_patterns "%s"\n' % paths
+    t += '  material_path /materials/NukeMaterialOps/%s_Project_NdkSurfaceShader\n  name %s_Bind\n' % (p, p) + at(170, 310) + ' }\n'
+    t += ' GeoTransform {\n  inputs 1\n  translate ' + link('Xform', 'translate', 'xyz')
+    t += '\n  uniform_scale {{%s.Xform.uniform_scale}}\n  label "scene scale (linked)"\n  name %s_Xform\n' % (name, p) + at(170, 380) + ' }\n'
+    t += ' GeoVisibility {\n  mask_patterns "%s"\n  invert_mask true\n  name %s_Isolate\n' % (paths, p) + at(170, 450) + ' }\nset N_geo_out [stack 0]\n'
+    if shot:
+        t += ' Camera4 {\n  inputs 0\n' + cam('ShotCamera') + '  label "shot camera (linked)"\n  name %s_RenderCam\n' % p + at(420, 520) + ' }\nset N_rcam [stack 0]\n'
+    else:
+        t += 'push $N_cam\nset N_rcam [stack 0]\n'
+    t += 'push $N_cam\n Dot {\n  name %s_SceneDot\n' % p + at(454, 524 if not shot else 470) + ' }\nset N_sdot [stack 0]\n'
+    t += 'push $N_sdot\npush $N_geo_out\n GeoScene {\n  inputs 2\n  name %s_Scene\n' % p + at(170, 520) + ' }\nset N_scene [stack 0]\n'
+    t += 'push $N_rcam\npush $N_scene\n Constant {\n  inputs 0\n  channels rgba\n  format "%s"\n  name %s_Format\n' % (K('dbs_format'), p) + at(20, 570) + ' }\n'
+    t += ' ScanlineRender2 {\n  inputs 3\n  name %s_Render\n' % p + at(170, 600) + ' }\n'
+    import os, tempfile
+    fd, path = tempfile.mkstemp(suffix='.nk', prefix='dbs_extract_')
+    os.close(fd)
+    with open(path, 'w') as f:
+        f.write(t)
+    with (nuke.toNode(parent) if parent else nuke.root()):
+        nuke.selectAll()
+        nuke.invertSelection()
+        nuke.nodePaste(path)
+    os.remove(path)
+    nuke.knob(full + '.dbs_extracts', str(n + 1))
+_dbs_extract(nuke.thisNode())
+"""
 
 
 def _curve(frames, values):
@@ -295,6 +377,12 @@ def nk_script(usd_path, fit, plate_path, prims, info="", shot=None):
         vap=nc["vaperture"], win=vec(nc["win_translate"]), xlate=xlate,
         mask=" ".join("/" + g for g in groups), info=_q(info), tile=TILE_COLOR, version=VERSION,
         show=" ".join(_q(x) for x in show), callback=_nk_string(ISOLATE_CALLBACK),
+        extract=_nk_string(EXTRACT_SCRIPT.lstrip("\n")),
+        extract_t=_q("Paste, in a backdrop beside this Group, loose nodes to paint on what 'show only' / "
+                     "'pattern' picks: FrameHold -> RotoPaint (paint here) -> Project <- the projection "
+                     "camera; that geometry only -> ScanlineRender2 through the "
+                     + ("shot camera." if shot else "camera.")),
+        prims_list=_q(" ".join("%s/%s" % gn for gn in prims)), shot_flag="1" if shot else "0",
         show_t=_q("Show only this object or group (projection and render). all = everything."),
         pattern_t=_q("Free mask instead of the menu (when filled, it wins): names or paths, space "
                      "separated, * and ? wildcards; a name without a leading / is searched at any "
@@ -337,6 +425,19 @@ Group {
  scene_scale 1
  addUserKnob {4 show_only l "show only" t %(show_t)s M {%(show)s}}
  addUserKnob {1 show_pattern l "pattern" t %(pattern_t)s}
+ addUserKnob {22 extract l "extract for paint" t %(extract_t)s T %(extract)s +STARTLINE}
+ addUserKnob {1 dbs_prims +INVISIBLE}
+ dbs_prims %(prims_list)s
+ addUserKnob {1 dbs_usd +INVISIBLE}
+ dbs_usd %(usd)s
+ addUserKnob {1 dbs_ref +INVISIBLE}
+ dbs_ref %(ref)d
+ addUserKnob {1 dbs_shot +INVISIBLE}
+ dbs_shot %(shot_flag)s
+ addUserKnob {1 dbs_format +INVISIBLE}
+ dbs_format DBS_plate
+ addUserKnob {1 dbs_extracts +INVISIBLE}
+ dbs_extracts 0
  addUserKnob {26 info l "" +STARTLINE T %(info)s}
  addUserKnob {26 ver l "" +STARTLINE T "<small>DBS Library v%(version)s (Griptape Nodes)  -  by David Borrull</small>"}
  xpos 0
