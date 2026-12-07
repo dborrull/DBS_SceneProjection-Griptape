@@ -3,10 +3,18 @@
     "library_schema_version": "0.12.0",
     "metadata": {
         "author": "David Borrull",
-        "description": "DBS nodes for compositors: plate geometry (MoGe-2) and, next, projection setups for Nuke from DBS_SceneProjection.",
+        "description": "DBS nodes for compositors: plate geometry (MoGe-2, SAM 3) and Nuke projection setups, with or without a tracked shot camera.",
         "library_version": "0.1.0",
         "engine_version": "0.104.0",
-        "tags": ["DBS", "Nuke", "VFX", "Compositing", "Projection", "Depth", "MoGe"],
+        "tags": [
+            "DBS",
+            "Nuke",
+            "VFX",
+            "Compositing",
+            "Projection",
+            "Depth",
+            "MoGe"
+        ],
         "dependencies": {
             "pip_dependencies": [
                 "huggingface-hub",
@@ -25,6 +33,7 @@
                 "scikit-image",
                 "einops",
                 "usd-core",
+                "opencv-python-headless",
                 "triton-windows>=3.3,<3.4; sys_platform == 'win32'"
             ],
             "pip_install_flags": [
@@ -36,7 +45,12 @@
         },
         "resources": {
             "required": {
-                "compute": [["cuda"], "has_any"]
+                "compute": [
+                    [
+                        "cuda"
+                    ],
+                    "has_any"
+                ]
             }
         }
     },
@@ -79,11 +93,29 @@
             }
         },
         {
+            "class_name": "DbsShotCamera",
+            "file_path": "shot_camera_node.py",
+            "metadata": {
+                "category": "dbs/geometry",
+                "description": "Tracked camera (.dbs_camera.json from Nuke, or USD) at the plate's frame -> its lens as fov_x for DBS MoGe Geometry",
+                "display_name": "DBS Shot Camera"
+            }
+        },
+        {
+            "class_name": "DbsTrackScale",
+            "file_path": "track_scale.py",
+            "metadata": {
+                "category": "dbs/geometry",
+                "description": "MoGe geometry + tracked camera + plate sequence -> scale between MoGe and the track (reprojection of matched points)",
+                "display_name": "DBS Track Scale"
+            }
+        },
+        {
             "class_name": "DbsNukeExport",
             "file_path": "nuke_export.py",
             "metadata": {
                 "category": "dbs/geometry",
-                "description": "DBS Fit Scene result -> USD scene + Nuke projection script (.nk, USD 3D system, Nuke 15+)",
+                "description": "DBS Fit Scene result (+ optional tracked camera and scale) -> USD scene + Nuke projection script (.nk, USD 3D system, Nuke 15+)",
                 "display_name": "DBS Nuke Export"
             }
         }

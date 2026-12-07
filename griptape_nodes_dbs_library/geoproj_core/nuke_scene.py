@@ -84,11 +84,40 @@ def nuke_camera(cam):
             "R": R, "t": t}
 
 
+def shot_setup(fit, camera, ref, moge_scale):
+    """A tracked shot: camera = shot_camera.load_camera(...), ref = the plate's frame,
+    moge_scale = track units per MoGe unit (DBS Track Scale). -> {"A", "b"} (the similarity
+    taking the fitted scene, Nuke axes, into the track's world), "camera", "ref", "scale"
+    (track units per fit unit), "frame" (the shot camera at ref)}."""
+    import shot_camera
+
+    if ref not in camera["frames"]:
+        raise ValueError("The camera has no frame %d, the plate's." % ref)
+    nc = nuke_camera(fit["camera"])
+    s = float(moge_scale) / float(fit.get("units_scale") or 1.0)
+    A, b = shot_camera.alignment(nc["R"], nc["t"], camera["frames"][ref], s)
+    return {"A": A, "b": b, "camera": camera, "ref": ref, "scale": s, "frame": camera["frames"][ref]}
+
+
+def shot_curves(camera):
+    """Per-frame Camera4 knob values of a shot camera, rotations unwrapped (no 360 flips).
+    -> (frames, {knob: (n, k) array})."""
+    import shot_camera
+
+    frames = sorted(camera["frames"])
+    ks = [shot_camera.knobs(camera["frames"][f]) for f in frames]
+    out = {k: np.array([np.atleast_1d(np.asarray(d[k], float)) for d in ks])
+           for k in ("translate", "rotate", "focal", "haperture", "vaperture", "win_translate")}
+    out["rotate"] = np.degrees(np.unwrap(np.radians(out["rotate"]), axis=0))
+    return frames, out
+
+
 # ---- USD ------------------------------------------------------------------------------------
 
-def write_usd(path, fit):
+def write_usd(path, fit, shot=None):
     """The fitted geometry and camera as a USD stage at `path` (.usd = binary, .usda = text).
-    Returns [(group, prim name)] of the meshes written."""
+    With `shot` (shot_setup), the geometry goes into the track's world and the camera is the
+    animated shot camera. Returns [(group, prim name)] of the meshes written."""
     from pxr import Gf, Sdf, Tf, Usd, UsdGeom, Vt
 
     stage = Usd.Stage.CreateNew(path)
@@ -107,7 +136,10 @@ def write_usd(path, fit):
         if not stage.GetPrimAtPath("/" + group):
             UsdGeom.Xform.Define(stage, "/" + group)
         pts, counts, idx = geo
-        pts = (pts @ Z_UP_TO_Y_UP.T).astype(np.float32)
+        pts = pts @ Z_UP_TO_Y_UP.T
+        if shot is not None:
+            pts = pts @ shot["A"].T + shot["b"]
+        pts = pts.astype(np.float32)
         mesh = UsdGeom.Mesh.Define(stage, "/%s/%s" % (group, name))
         mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(pts))
         mesh.CreateFaceVertexCountsAttr(Vt.IntArray.FromNumpy(counts.astype(np.int32)))
@@ -120,8 +152,12 @@ def write_usd(path, fit):
             prim.CreateAttribute("dbs:label", Sdf.ValueTypeNames.String).Set(str(p["label"]))
         written.append((group, name))
 
-    cam, nc = fit["camera"], nuke_camera(fit["camera"])
     UsdGeom.Xform.Define(stage, "/cameras")
+    if shot is not None:
+        _usd_shot_camera(stage, shot["camera"])
+        stage.GetRootLayer().Save()
+        return written
+    cam, nc = fit["camera"], nuke_camera(fit["camera"])
     ucam = UsdGeom.Camera.Define(stage, "/cameras/plate_cam")
     m = np.eye(4)
     m[:3, :3], m[3, :3] = nc["R"].T, nc["t"]          # USD matrices act on row vectors
@@ -134,6 +170,31 @@ def write_usd(path, fit):
     ucam.CreateClippingRangeAttr(Gf.Vec2f(0.01, 10000.0))
     stage.GetRootLayer().Save()
     return written
+
+
+def _usd_shot_camera(stage, camera):
+    from pxr import Gf, Usd, UsdGeom
+
+    frames = sorted(camera["frames"])
+    ucam = UsdGeom.Camera.Define(stage, "/cameras/shot_cam")
+    op = ucam.AddTransformOp()
+    attrs = {k: getattr(ucam, "Create%sAttr" % k)() for k in
+             ("FocalLength", "HorizontalAperture", "VerticalAperture", "HorizontalApertureOffset",
+              "VerticalApertureOffset")}
+    for f in frames:
+        fr, tc = camera["frames"][f], Usd.TimeCode(f)
+        m = np.eye(4)
+        m[:3, :3], m[3, :3] = fr["R"].T, fr["t"]
+        op.Set(Gf.Matrix4d(m.tolist()), tc)
+        hap = fr["haperture"]
+        for k, v in (("FocalLength", fr["focal"]), ("HorizontalAperture", hap),
+                     ("VerticalAperture", fr["vaperture"]),
+                     ("HorizontalApertureOffset", fr["win_translate"][0] * hap / 2),
+                     ("VerticalApertureOffset", fr["win_translate"][1] * hap / 2)):
+            attrs[k].Set(float(v), tc)
+    ucam.CreateClippingRangeAttr(Gf.Vec2f(0.01, 100000.0))
+    stage.SetStartTimeCode(frames[0])
+    stage.SetEndTimeCode(frames[-1])
 
 
 # ---- plate ----------------------------------------------------------------------------------
@@ -183,11 +244,42 @@ ISOLATE_CALLBACK = (
     "_dbs_isolate(nuke.thisKnob())\n")
 
 
-def nk_script(usd_path, fit, plate_path, prims, info=""):
+def _curve(frames, values):
+    return "{curve %s}" % " ".join("x%d %.7g" % (f, v) for f, v in zip(frames, values))
+
+
+def _shot_camera_node(camera):
+    """The animated shot camera as a Camera4 block (inputs 0) for inside the Group."""
+    frames, c = shot_curves(camera)
+    val = lambda x: _curve(frames, x) if np.ptp(x) > 1e-9 else "%.7g" % x[0]
+    anim = lambda k: "{%s}" % " ".join(val(c[k][:, i]) for i in range(c[k].shape[1]))
+    one = lambda k: ("{%s}" % val(c[k][:, 0])) if np.ptp(c[k]) > 1e-9 else "%.7g" % c[k][0, 0]
+    return """ Camera4 {
+  inputs 0
+  translate %s
+  rotate %s
+  rot_order XYZ
+  focal %s
+  haperture %s
+  vaperture %s
+  win_translate %s
+  label "shot camera (render)"
+  name ShotCamera
+  xpos 380
+  ypos -260
+ }
+""" % (anim("translate"), anim("rotate"), one("focal"), one("haperture"), one("vaperture"), anim("win_translate"))
+
+
+def nk_script(usd_path, fit, plate_path, prims, info="", shot=None):
     """A whole Nuke script: Root (plate format and frame range), Read of the plate, the
-    projection Group and a Viewer. prims: [(group, name)] in the USD. Returns the .nk text."""
+    projection Group and a Viewer. prims: [(group, name)] in the USD. With `shot`
+    (shot_setup), the projection camera is the shot camera at the plate's frame and the
+    render goes through the animated shot camera. Returns the .nk text."""
+    import shot_camera
+
     cam = fit["camera"]
-    nc = nuke_camera(cam)
+    nc = nuke_camera(cam) if shot is None else shot_camera.knobs(shot["frame"])
     seq, first, last, ref = plate_sequence(plate_path)
     W, H = int(cam["width"]), int(cam["height"])
     fmt = '"%d %d 0 0 %d %d 1 DBS_plate"' % (W, H, W, H)
@@ -209,7 +301,9 @@ def nk_script(usd_path, fit, plate_path, prims, info=""):
                      "depth. Examples: car_1   *trunk*   /objects/*   /structure/floor"),
         scale_t=_q("Live scale of the geometry about the projection camera: the projection does "
                    "not change. Use it to match the scale of a tracked scene."),
-        label=_q("frame %d\\n%d objects" % (ref, len(prims))))
+        label=_q("frame %d\\n%d objects%s" % (ref, len(prims), "\\ntracked camera" if shot else "")),
+        render_cam=_shot_camera_node(shot["camera"]) if shot else "",
+        cam_label=_q("projection camera" + (" (shot, frame %d)" % ref if shot else "")))
     return """#! Nuke script written by DBS Nuke Export (Griptape Nodes)
 version 17.1 v1
 Root {
@@ -270,7 +364,7 @@ set N_hold [stack 0]
   haperture %(hap).6g
   vaperture %(vap).6g
   win_translate %(win)s
-  label "projection camera"
+  label %(cam_label)s
   name Camera
   xpos 200
   ypos -680
@@ -331,7 +425,7 @@ push $N_cam
   ypos -290
  }
 set N_dot_scene [stack 0]
- Dot {
+%(render_cam)s Dot {
   name DotRender
   xpos 234
   ypos -226
