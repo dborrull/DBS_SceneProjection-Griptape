@@ -19,6 +19,7 @@ Install: in ~/.nuke/menu.py
 """
 
 import json
+import math
 import re
 import os
 import subprocess
@@ -49,17 +50,28 @@ Group {
  addUserKnob {20 dbs l "DBS Griptape"}
  addUserKnob {26 _help l "" +STARTLINE T "Input 'plate': the plate (a Read, or the undistorted plate). Input 'camera': the tracked camera (none: still projection).\nSet the reference frame and press Run. Needs the Griptape Nodes engine running (gtn engine)."}
  addUserKnob {22 test_connection l "Test connection" t "Is the Griptape Nodes engine running, and has it the DBS Library?" T "import dbs_griptape\ndbs_griptape.test_connection()" +STARTLINE}
+ addUserKnob {26 div_plate l plate}
  addUserKnob {3 ref_frame l "reference frame" t "Frame of the plate that is analysed and projected (a FrameHold keeps it)."}
  ref_frame %(ref)d
  addUserKnob {22 set_ref l "set to current frame" -STARTLINE T "nuke.thisNode()\['ref_frame'\].setValue(int(nuke.frame()))"}
  addUserKnob {4 in_color l "input color" t "viewer transform: send what you see in the Viewer (MoGe expects a display image). sRGB: always plain sRGB. Only for a plate Nuke renders (an undistort...): a Read's own file is sent as it is." M {"viewer transform" sRGB}}
+ addUserKnob {26 div_cam l camera}
+ addUserKnob {26 cam_info l "" +STARTLINE T "<i>tracked camera to 'camera'. Without one, the lens and height below are used</i>"}
+ addUserKnob {7 focal l "focal (mm, 0 = estimate)" t "Known focal length in mm (without a 'camera' input). 0 = let MoGe estimate it (expect ~10-20%% error)." R 0 200}
+ addUserKnob {7 haperture l "film back width (mm)" t "Film back width in mm that goes with the focal." R 1 60}
+ haperture 36
+ addUserKnob {7 camera_height l "camera height (0 = auto)" t "Camera height above the floor in metres (e.g. 1.6), to set the scale (without a 'camera' input). 0 = MoGe's own scale." R 0 10}
+ addUserKnob {26 div_seg l labels}
  addUserKnob {4 label_preset l "label preset" M {urban interior exterior all}}
  addUserKnob {22 show_labels l "show labels" t "Show the labels that will be sent (preset + extra)." -STARTLINE T "import dbs_griptape\ndbs_griptape.show_labels(nuke.thisNode())"}
  addUserKnob {43 extra_labels l "extra labels" t "Your own labels on top of the preset, one per line (or comma-separated), text:role. Roles: floor, wall, ceiling, object, backdrop, ignore. A third field forces the shape: sofa:object:box, tree:object:cylinder. text:ignore drops a preset label."}
+ addUserKnob {26 div_build l geometry}
  addUserKnob {4 geometry l geometry M {shapes boxes cards relief}}
  addUserKnob {1 file_prefix l "file prefix" t "Empty: named after the plate (shot.1500.png -> shot_1500)."}
+ addUserKnob {26 div_out l output}
  addUserKnob {2 out_dir l "output folder" t "Where each run is written (vNNN subfolders): plate frames, camera, geometry, .nk and .usd. Empty = next to the script."}
- addUserKnob {22 run l "  Run  " T "import dbs_griptape\ndbs_griptape.run(nuke.thisNode())" +STARTLINE}
+ addUserKnob {26 div_run l ""}
+ addUserKnob {22 run l "<b>  Run  </b>" T "import dbs_griptape\ndbs_griptape.run(nuke.thisNode())" +STARTLINE}
  addUserKnob {26 status l "" +STARTLINE T "Ready."}
  addUserKnob {26 _out l "<b>Result</b>"}
  addUserKnob {2 nk_file l ".nk"}
@@ -447,6 +459,12 @@ def run(node):
         template = "dbs_tracked_projection.py"
     else:
         template = "dbs_still_projection.py"
+        # No tracked camera: the lens and height the user knows (0 = MoGe estimates them).
+        knobs = node.knobs()
+        focal = float(node["focal"].value()) if "focal" in knobs else 0.0
+        hap = float(node["haperture"].value()) if "haperture" in knobs else 36.0
+        inputs["fov_x"] = math.degrees(2 * math.atan(hap / (2 * focal))) if focal > 0 and hap > 0 else 0.0
+        inputs["camera_height"] = float(node["camera_height"].value()) if "camera_height" in knobs else 0.0
     for k in ("nk_file", "usd_file", "scale"):
         node[k].setValue("")
     node["_workflow_id"].setValue("starting")
