@@ -7,7 +7,7 @@
 Free, open-source Griptape Nodes library and Nuke node. One frame of your plate and your tracked camera in,
 floor, walls and objects out, projected and lined up with the track.
 
-**[Install](#install)** · [Nodes](#nodes) · [Workflows](#workflows) · [Changelog](CHANGELOG.md) · [DBS_SceneProjection](https://github.com/dborrull/DBS_SceneProjection) · [DBS_SplatTrain](https://github.com/dborrull/DBS_SplatTrain)
+**[Install](#install)** · [Nodes](#nodes) · [Workflows](#workflows) · [Changelog](CHANGELOG.md) · [DBS_SceneProjection](https://github.com/dborrull/DBS_SceneProjection)
 
 ![licence MIT](https://img.shields.io/badge/licence-MIT-blue)
 ![version 0.2.0](https://img.shields.io/badge/version-0.2.0-blue)
