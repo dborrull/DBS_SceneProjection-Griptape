@@ -411,14 +411,79 @@ def run(node):
     for k in ("nk_file", "usd_file", "scale"):
         node[k].setValue("")
     node["_workflow_id"].setValue("starting")
-    node["status"].setValue("Starting on the Griptape engine... (%s)" % out)
+    node["status"].setValue(_running_html("Starting on Griptape...", out, 0))
     threading.Thread(target=_run_thread, args=(node, os.path.join(WORKFLOWS, template), inputs, out),
                      daemon=True).start()
+
+
+# ---- status, as DBS_SplatTrain shows it ------------------------------------------------------
+
+RUN_COLOUR = "#f0b030"      # running: amber, big
+DONE_COLOUR = "#8fd08f"     # finished: green
+FAIL_COLOUR = "orange"      # failed
+
+# The engine answers nothing else while a flow runs, so the progress is read from the files each
+# step writes in <run>/outputs when it ends: (what the step's file ends with, % once it is there,
+# what runs next). The labels (SAM3, with the models loading) take most of the time.
+STAGES = (("_labels_", 70, "Depth and geometry (MoGe)"), ("_geo_", 82, "Fitting the shapes"),
+          ("_proxy_depth_", 90, "Solving the track scale"), ("_track_scale_", 95, "Writing the .nk and .usd"),
+          (".nk", 98, "Finishing"))
+FIRST_STAGE = "Finding the labels (SAM3)"
+FIRST_STAGE_S = 140         # its usual length: the bar creeps up to 65% meanwhile
+
+
+def _bar(pct, width=24):
+    k = int(round(max(0, min(100, pct)) * width / 100.0))
+    return u"█" * k + u"░" * (width - k)
+
+
+def _esc(text):
+    return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
+
+
+def _running_html(title, detail="", pct=None):
+    """A step running, easy to see: big amber title, a progress bar when the % is known, the
+    detail (step, time) under it."""
+    html = '<font size=4 color="%s"><b>%s</b></font>' % (RUN_COLOUR, _esc(title))
+    if pct is not None:
+        html += '<br><font color="%s">%s</font>  <b>%d%%</b>' % (RUN_COLOUR, _bar(pct), pct)
+    if detail:
+        html += "<br>" + _esc(detail)
+    return html
+
+
+def _done_html(text):
+    return '<font size=4 color="%s"><b>%s</b></font>' % (DONE_COLOUR, _esc(text))
+
+
+def _fail_html(text):
+    return '<font size=4 color="%s"><b>FAILED</b></font><br><font color="%s">%s</font>' % (
+        FAIL_COLOUR, FAIL_COLOUR, _esc(text))
+
+
+def _progress(out, elapsed, tracked):
+    """(pct, what runs now) from the files the run has written so far in out/outputs."""
+    names = []
+    for _, _, files in os.walk(os.path.join(out, "outputs")):
+        names += files
+    stages = [s for s in STAGES if tracked or s[0] != "_proxy_depth_"]
+    pct, now = min(65, int(65 * elapsed / float(FIRST_STAGE_S))), FIRST_STAGE
+    for mark, p, nxt in stages:
+        if any(mark in n for n in names):
+            pct, now = p, nxt
+    if not tracked and now == "Solving the track scale":
+        now = "Writing the .nk and .usd"
+    return pct, now
+
+
+def _clock(sec):
+    return "%d:%02d" % (sec // 60, sec % 60)
 
 
 def _run_thread(node, workflow_file, inputs, out):
     wf = None
     t0 = time.time()
+    tracked = "camera_file" in inputs
     try:
         # A fresh copy of the template, so the one in the library is never touched. It goes in the
         # run's folder: the engine writes a workflow's results to <workflow folder>/outputs.
@@ -439,19 +504,31 @@ def _run_thread(node, workflow_file, inputs, out):
             request({"request_type": "SetParameterValueRequest", "node_name": "Inputs", "parameter_name": k,
                      "value": v}, wf)
         flow = request({"request_type": "GetTopLevelFlowRequest"}, wf).get("flow_name") or "ControlFlow_1"
-        request({"request_type": "StartFlowRequest", "flow_name": flow}, wf)
-        while True:
-            time.sleep(POLL_S)
-            el = int(time.time() - t0)
-            nk = _get("Outputs", "nk_file", wf)
-            details = _get("Outputs", "result_details", wf)
-            if nk or details:
+        # The engine answers StartFlowRequest only when the flow ends (and nothing else meanwhile):
+        # it waits in its own thread while this one shows the progress, from the files written.
+        started = {}
+
+        def _start():
+            try:
+                request({"request_type": "StartFlowRequest", "flow_name": flow}, wf, timeout=TIMEOUT_S)
+            except Exception as e:
+                started["error"] = e
+            started["ended"] = True
+        threading.Thread(target=_start, daemon=True).start()
+        t_flow = time.time()
+        while not started.get("ended"):
+            time.sleep(1 if time.time() - t_flow < 5 else POLL_S)
+            if started.get("ended"):
                 break
-            if el > TIMEOUT_S:
+            el = int(time.time() - t0)
+            if el > TIMEOUT_S + 60:
                 raise EngineError("No result after %d minutes." % (TIMEOUT_S // 60))
-            _ui(node, status="Running on the Griptape engine... %d:%02d" % (el // 60, el % 60))
+            pct, step = _progress(out, time.time() - t_flow, tracked)
+            _ui(node, status=_running_html("Running on Griptape...", "%s  -  %s" % (step, _clock(el)), pct))
+        nk = _get("Outputs", "nk_file", wf)
         if not nk:
-            raise EngineError(str(details))
+            details = _get("Outputs", "result_details", wf)
+            raise EngineError(str(details or started.get("error") or "The flow ended without a result."))
         usd = _get("Outputs", "usd_file", wf) or ""
         scale = ""
         if "camera_file" in inputs:
@@ -460,9 +537,9 @@ def _run_thread(node, workflow_file, inputs, out):
                 scale = "%.4f  (%.2f px)" % (float(s), float(px or 0))
         el = int(time.time() - t0)
         _ui(node, nk_file=nk, usd_file=usd, scale=scale,
-            status="Done in %d:%02d. Press Import setup." % (el // 60, el % 60))
+            status=_done_html("Done in %s. Press Import setup." % _clock(el)))
     except Exception as e:
-        _ui(node, status="FAILED: %s" % str(e)[:600])
+        _ui(node, status=_fail_html(str(e)[:600]))
     finally:
         if wf:
             try:
