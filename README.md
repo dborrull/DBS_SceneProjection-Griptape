@@ -1,8 +1,22 @@
 ![DBS_GriptapeNodes: one plate frame to a projection setup in Nuke](docs/images/banner.jpg)
 
-# DBS_GriptapeNodes
+<div align="center">
 
-A [Griptape Nodes](https://www.griptapenodes.com/) library for compositors: from one frame of a plate to a projection-ready 3D setup in Nuke, with no ComfyUI or Blender in between. With a tracked camera, the setup is placed in the track's world and renders through the shot camera.
+# From one frame to a projection setup in Nuke, on Griptape Nodes
+
+Free, open-source Griptape Nodes library and Nuke node. One frame of your plate and your tracked camera in,
+floor, walls and objects out, projected and lined up with the track.
+
+**[Install](#install)** · [Nodes](#nodes) · [Workflows](#workflows) · [DBS_SceneProjection](https://github.com/dborrull/DBS_SceneProjection) · [DBS_SplatTrain](https://github.com/dborrull/DBS_SplatTrain)
+
+![licence MIT](https://img.shields.io/badge/licence-MIT-blue)
+![version 0.1.0](https://img.shields.io/badge/version-0.1.0-blue)
+![Nuke 17.1](https://img.shields.io/badge/Nuke-17.1-orange)
+![Griptape Nodes 0.115](https://img.shields.io/badge/Griptape_Nodes-0.115-purple)
+
+</div>
+
+DBS_GriptapeNodes is a [Griptape Nodes](https://www.griptapenodes.com/) library for compositors: from one frame of a plate to a projection-ready 3D setup in Nuke, with no ComfyUI or Blender in between. With a tracked camera, the setup is placed in the track's world and renders through the shot camera.
 
 Built on the ideas of [DBS_SceneProjection](https://github.com/dborrull/DBS_SceneProjection) (the fitting code is a copy of its `geofit`, with fixes), using [MoGe-2](https://github.com/microsoft/MoGe) for geometry and [SAM 3](https://github.com/facebookresearch/sam3) for labels.
 
