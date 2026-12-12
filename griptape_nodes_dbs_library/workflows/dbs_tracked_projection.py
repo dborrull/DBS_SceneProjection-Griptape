@@ -5,7 +5,7 @@
 # name = "dbs_template_tracked_projection"
 # schema_version = "0.21.0"
 # engine_version_created_with = "0.115.0"
-# node_libraries_referenced = [["DBS Library", "0.1.0"], ["Griptape Nodes Library", "0.92.1"]]
+# node_libraries_referenced = [["DBS Library", "0.2.0"], ["Griptape Nodes Library", "0.92.1"]]
 # node_types_used = [["DBS Library", "DbsFitScene"], ["DBS Library", "DbsMoGeGeometry"], ["DBS Library", "DbsNukeExport"], ["DBS Library", "DbsSegmentLabels"], ["DBS Library", "DbsShotCamera"], ["DBS Library", "DbsTrackScale"], ["Griptape Nodes Library", "EndFlow"], ["Griptape Nodes Library", "StartFlow"]]
 # description = "One plate frame + a tracked camera (.dbs_camera.json) -> Nuke projection setup in the track's world, rendered through the animated shot camera. Fill plate_path and camera_file and run."
 # is_griptape_provided = false

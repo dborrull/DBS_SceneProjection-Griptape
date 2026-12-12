@@ -5,7 +5,7 @@
 # name = "dbs_template_still_projection"
 # schema_version = "0.21.0"
 # engine_version_created_with = "0.115.0"
-# node_libraries_referenced = [["DBS Library", "0.1.0"], ["Griptape Nodes Library", "0.92.1"]]
+# node_libraries_referenced = [["DBS Library", "0.2.0"], ["Griptape Nodes Library", "0.92.1"]]
 # node_types_used = [["DBS Library", "DbsFitScene"], ["DBS Library", "DbsMoGeGeometry"], ["DBS Library", "DbsNukeExport"], ["DBS Library", "DbsSegmentLabels"], ["Griptape Nodes Library", "EndFlow"], ["Griptape Nodes Library", "StartFlow"]]
 # description = "One plate frame -> Nuke projection setup (.nk + USD): MoGe-2 geometry, SAM 3 labels, fitted floor, walls and objects. Fill plate_path and run."
 # is_griptape_provided = false

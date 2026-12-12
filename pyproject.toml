@@ -1,6 +1,6 @@
 [project]
 name = "griptape-nodes-dbs-library"
-version = "0.1.0"
+version = "0.2.0"
 description = "DBS nodes for Griptape Nodes: plate geometry and projection setups for Nuke"
 authors = [{ name = "David Borrull" }]
 readme = "README.md"

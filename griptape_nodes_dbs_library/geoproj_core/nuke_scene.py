@@ -24,7 +24,7 @@ GROUP_ORDER = ("structure", "objects", "backdrop", "other")
 # Project3DShader's material in the USD stage follows the node's name (fixed inside the Group).
 MATERIAL_PATH = "/materials/NukeMaterialOps/Project_NdkSurfaceShader"
 TILE_COLOR = 0x3f7f6fff
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 # ---- fit.json -------------------------------------------------------------------------------
