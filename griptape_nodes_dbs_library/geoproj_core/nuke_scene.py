@@ -114,6 +114,24 @@ def shot_curves(camera):
 
 # ---- USD ------------------------------------------------------------------------------------
 
+def _face_varying_normals(pts, counts, idx):
+    """One unit normal per face corner (faceVarying), each face's own (Newell's method), following
+    the face's vertex order as USD's right-handed orientation does."""
+    out = np.empty((len(idx), 3), np.float32)
+    start = 0
+    for c in counts:
+        c = int(c)
+        p = pts[idx[start:start + c]].astype(np.float64)
+        q = np.roll(p, -1, axis=0)
+        n = np.array([((p[:, 1] - q[:, 1]) * (p[:, 2] + q[:, 2])).sum(),
+                      ((p[:, 2] - q[:, 2]) * (p[:, 0] + q[:, 0])).sum(),
+                      ((p[:, 0] - q[:, 0]) * (p[:, 1] + q[:, 1])).sum()])
+        length = np.linalg.norm(n)
+        out[start:start + c] = n / length if length > 1e-12 else (0.0, 1.0, 0.0)
+        start += c
+    return out
+
+
 def write_usd(path, fit, shot=None):
     """The fitted geometry and camera as a USD stage at `path` (.usd = binary, .usda = text).
     With `shot` (shot_setup), the geometry goes into the track's world and the camera is the
@@ -145,6 +163,11 @@ def write_usd(path, fit, shot=None):
         mesh.CreateFaceVertexCountsAttr(Vt.IntArray.FromNumpy(counts.astype(np.int32)))
         mesh.CreateFaceVertexIndicesAttr(Vt.IntArray.FromNumpy(idx.astype(np.int32)))
         mesh.CreateSubdivisionSchemeAttr(UsdGeom.Tokens.none)
+        # Normals, as Blender's USD export writes them: without them Nuke's 3D viewer cannot tell
+        # which side of a face is its front, and Project3DShader's 'project on front' paints
+        # nothing there (ScanlineRender2 works them out itself, so the render looked fine).
+        mesh.CreateNormalsAttr(Vt.Vec3fArray.FromNumpy(_face_varying_normals(pts, counts, idx)))
+        mesh.SetNormalsInterpolation(UsdGeom.Tokens.faceVarying)
         mesh.CreateExtentAttr(Vt.Vec3fArray([Gf.Vec3f(*pts.min(0).tolist()), Gf.Vec3f(*pts.max(0).tolist())]))
         prim = mesh.GetPrim()
         prim.CreateAttribute("dbs:shape", Sdf.ValueTypeNames.String).Set(str(p.get("shape", p.get("kind", p["type"]))))
@@ -389,7 +412,7 @@ def nk_script(usd_path, fit, plate_path, prims, info="", shot=None):
                      "depth. Examples: car_1   *trunk*   /objects/*   /structure/floor"),
         scale_t=_q("Live scale of the geometry about the projection camera: the projection does "
                    "not change. Use it to match the scale of a tracked scene."),
-        label=_q("frame %d\\n%d objects%s" % (ref, len(prims), "\\ntracked camera" if shot else "")),
+        label=_nk_string("frame %d\n%d objects%s" % (ref, len(prims), "\ntracked camera" if shot else "")),
         render_cam=_shot_camera_node(shot["camera"]) if shot else "",
         cam_label=_q("projection camera" + (" (shot, frame %d)" % ref if shot else "")))
     return """#! Nuke script written by DBS Nuke Export (Griptape Nodes)
