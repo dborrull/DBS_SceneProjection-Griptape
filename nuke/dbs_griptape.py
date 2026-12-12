@@ -25,6 +25,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import uuid
 
 import nuke
 
@@ -33,6 +34,7 @@ import dbs_export_camera
 NAME = "DBS_GriptapeProjection"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORKFLOWS = os.path.join(os.path.dirname(HERE), "griptape_nodes_dbs_library", "workflows")
+PIPE = r"\\.\pipe\griptape_nodes_%s"     # the engine's local_socket driver (Windows)
 ENGINES_JSON = os.path.join(os.path.expanduser("~"), ".local", "share", "griptape_nodes", "engines.json")
 POLL_S = 4
 TIMEOUT_S = 3600
@@ -98,37 +100,74 @@ def _engine_id():
         raise EngineError("No Griptape Nodes engine found on this machine (%s)." % ENGINES_JSON)
 
 
-def _gtn():
-    for p in (os.path.join(os.path.expanduser("~"), ".local", "bin", "gtn.exe"),
-              os.path.join(os.path.expanduser("~"), ".local", "bin", "gtn")):
-        if os.path.isfile(p):
-            return p
-    return "gtn"
+def _exchange(eid, line_out, rid):
+    """Write the request on the engine's local pipe and read lines until its result."""
+    topic = "engines/%s/response" % eid
+    for i in range(50):         # "all pipe instances are busy" (another request): retry a moment
+        try:
+            f = open(PIPE % eid, "r+b", buffering=0)
+            break
+        except FileNotFoundError:
+            raise EngineError("The Griptape Nodes engine is not running: start it with 'gtn engine'.")
+        except OSError:
+            if i == 49:
+                raise
+            time.sleep(0.2)
+    with f:
+        # Subscribed first, on the same connection: the engine sends a result only to the
+        # connections subscribed to its topic.
+        f.write((json.dumps({"type": "subscribe", "topic": topic, "payload": {}}) + "\n").encode())
+        f.write(line_out)
+        buf = b""
+        while True:
+            chunk = f.read(65536)
+            if not chunk:
+                raise EngineError("The Griptape Nodes engine closed the connection.")
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                if line.strip():
+                    r = json.loads(line.decode("utf-8", "replace"), strict=False)
+                    if (r.get("type") in ("success_result", "failure_result")
+                            and (r.get("payload") or {}).get("request_id") == rid):
+                        return r
 
 
 def request(payload, workflow_id=None, timeout=300):
-    """Send one request to the running engine; the result dict, or EngineError."""
-    cmd = [_gtn(), "request", "-e", _engine_id()] + (["-w", workflow_id] if workflow_id else []) + [json.dumps(payload)]
-    env = dict(os.environ, COLUMNS="100000", PYTHONIOENCODING="utf-8")
-    for v in ("PYTHONPATH", "PYTHONHOME"):          # Nuke's Python must not leak into gtn's
-        env.pop(v, None)
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    try:
-        p = subprocess.run(cmd, capture_output=True, env=env, creationflags=flags, timeout=timeout)
-    except FileNotFoundError:
-        raise EngineError("'gtn' was not found: install Griptape Nodes.")
-    except subprocess.TimeoutExpired:
-        raise EngineError("The Griptape Nodes engine did not answer.")
-    out = p.stdout.decode("utf-8", "replace")
-    if "{" not in out:
-        raise EngineError("The Griptape Nodes engine is not running: start it with 'gtn engine'.\n%s"
-                          % (out + p.stderr.decode("utf-8", "replace"))[-400:])
-    d = json.loads(out[out.index("{"):], strict=False)
-    pl = d.get("payload", {})
+    """Send one request to the running engine; the result dict, or EngineError.
+
+    Straight on the engine's local pipe (what `gtn request` does inside): milliseconds, where
+    starting the gtn command took ~20 s per request."""
+    eid = _engine_id()
+    body = dict(payload)
+    rtype = body.pop("request_type")
+    rid = uuid.uuid4().hex[:12]
+    msg = {"type": "EventRequest", "topic": "engines/%s/request" % eid,
+           "payload": {"event_type": "EventRequest", "request_type": rtype, "request_id": rid,
+                       "response_topic": "engines/%s/response" % eid, "request": body}}
+    if workflow_id:
+        msg["payload"]["open_workflow_id"] = workflow_id
+    done = {}
+
+    def _talk():
+        try:
+            done["r"] = _exchange(eid, (json.dumps(msg) + "\n").encode(), rid)
+        except Exception as e:
+            done["e"] = e
+    t = threading.Thread(target=_talk, daemon=True)
+    t.start()
+    t.join(timeout)
+    if t.is_alive():
+        raise EngineError("The Griptape Nodes engine did not answer %s in %d s." % (rtype, timeout))
+    if "e" in done:
+        e = done["e"]
+        raise e if isinstance(e, EngineError) else EngineError(
+            "Could not talk to the Griptape Nodes engine (is it running? 'gtn engine'): %s" % e)
+    pl = done["r"].get("payload") or {}
     if pl.get("event_type") != "EventResultSuccess":
         res = pl.get("result") or {}
         msgs = [m.get("message") for m in (res.get("result_details") or {}).get("result_details", [])]
-        raise EngineError("%s failed: %s" % (payload["request_type"], "; ".join(m for m in msgs if m) or out[-400:]))
+        raise EngineError("%s failed: %s" % (rtype, "; ".join(m for m in msgs if m) or str(pl)[-400:]))
     return pl.get("result") or {}
 
 
@@ -429,7 +468,7 @@ STAGES = (("_labels_", 70, "Depth and geometry (MoGe)"), ("_geo_", 82, "Fitting 
           ("_proxy_depth_", 90, "Solving the track scale"), ("_track_scale_", 95, "Writing the .nk and .usd"),
           (".nk", 98, "Finishing"))
 FIRST_STAGE = "Finding the labels (SAM3)"
-FIRST_STAGE_S = 140         # its usual length: the bar creeps up to 65% meanwhile
+FIRST_STAGE_S = 60          # its usual length: the bar creeps up to 65% meanwhile
 
 
 def _bar(pct, width=24):
