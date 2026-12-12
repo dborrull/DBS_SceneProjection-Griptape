@@ -330,4 +330,5 @@ def create():
 
 def install_menu():
     tb = nuke.menu("Nodes").addMenu("DBS", icon="DBS.png")
-    tb.addCommand(NAME, "import dbs_griptape; dbs_griptape.create()")
+    # Icon next to this file (plugin path), + @2x; drawn by tools/make_icon.py.
+    tb.addCommand(NAME, "import dbs_griptape; dbs_griptape.create()", icon="DBS_GriptapeProjection.png")
