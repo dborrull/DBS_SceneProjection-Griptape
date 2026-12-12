@@ -50,7 +50,10 @@ Group {
  addUserKnob {3 ref_frame l "reference frame" t "Frame of the plate that is analysed and projected (a FrameHold keeps it)."}
  ref_frame %(ref)d
  addUserKnob {22 set_ref l "set to current frame" -STARTLINE T "nuke.thisNode()\['ref_frame'\].setValue(int(nuke.frame()))"}
+ addUserKnob {4 in_color l "input color" t "viewer transform: send what you see in the Viewer (MoGe expects a display image). sRGB: always plain sRGB. Only for a plate Nuke renders (an undistort...): a Read's own file is sent as it is." M {"viewer transform" sRGB}}
  addUserKnob {4 label_preset l "label preset" M {urban interior exterior all}}
+ addUserKnob {22 show_labels l "show labels" t "Show the labels that will be sent (preset + extra)." -STARTLINE T "import dbs_griptape\ndbs_griptape.show_labels(nuke.thisNode())"}
+ addUserKnob {43 extra_labels l "extra labels" t "Your own labels on top of the preset, one per line (or comma-separated), text:role. Roles: floor, wall, ceiling, object, backdrop, ignore. A third field forces the shape: sofa:object:box, tree:object:cylinder. text:ignore drops a preset label."}
  addUserKnob {4 geometry l geometry M {shapes boxes cards relief}}
  addUserKnob {1 file_prefix l "file prefix" t "Empty: named after the plate (shot.1500.png -> shot_1500)."}
  addUserKnob {2 out_dir l "output folder" t "Where each run is written (vNNN subfolders): plate frames, camera, geometry, .nk and .usd. Empty = next to the script."}
@@ -61,6 +64,7 @@ Group {
  addUserKnob {2 usd_file l ".usd"}
  addUserKnob {1 scale l "track scale" t "Track units per MoGe unit, and the median reprojection error (px)."}
  addUserKnob {22 import_setup l "Import setup" T "import dbs_griptape\ndbs_griptape.import_setup(nuke.thisNode())" +STARTLINE}
+ addUserKnob {26 ver l "" +STARTLINE T "<small>DBS_GriptapeProjection v%(ver)s  -  by David Borrull</small>"}
  addUserKnob {1 _workflow_id l "" +INVISIBLE}
 }
  Input {
@@ -202,7 +206,131 @@ def _next_version_dir(base):
     return os.path.join(base, "v%03d" % (n + 1)).replace("\\", "/")
 
 
-def _plate_frame(src, frame, out, tracked=False):
+LIBRARY = os.path.join(os.path.dirname(HERE), "griptape_nodes_dbs_library")
+IN_VIEWER = "viewer transform"
+LUT = "__lut__"
+CS_SRGB = ("sRGB - Texture", "srgb_tx", "sRGB Encoded Rec.709 (sRGB)", "Output - sRGB", "sRGB")
+
+
+def _library_version():
+    try:
+        with open(os.path.join(LIBRARY, "griptape-nodes-library.json"), encoding="utf-8") as f:
+            return json.load(f)["metadata"]["library_version"]
+    except Exception:
+        return "?"
+
+
+def _labels_module():
+    """geoproj_core/labels.py of the library (plain Python, no numpy): the same presets the
+    engine's DBS Segment Labels reads."""
+    import importlib.util
+    import sys
+    mod = sys.modules.get("dbs_griptape_labels")
+    if mod is None:     # by path, under its own name: another 'labels' module may be on Nuke's path
+        spec = importlib.util.spec_from_file_location(
+            "dbs_griptape_labels", os.path.join(LIBRARY, "geoproj_core", "labels.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        sys.modules["dbs_griptape_labels"] = mod
+    return mod
+
+
+def show_labels(node):
+    """The node's 'show labels' button: preset + extra labels, by role (as DBS_SceneProjection)."""
+    lab = _labels_module()
+    extra = node["extra_labels"].value() if "extra_labels" in node.knobs() else ""
+    try:
+        found = lab.effective_labels(node["label_preset"].value(), extra)
+    except Exception as e:          # LabelError: unknown role or shape
+        nuke.message(str(e))
+        return
+    by_role = {}
+    for k, r in found.items():
+        base, _, shape = r.partition(":")
+        by_role.setdefault(base, []).append("%s (%s)" % (k, shape) if shape else k)
+    nuke.message("%d labels (%s + extra):\n\n%s" % (len(found), node["label_preset"].value(), "\n".join(
+        "%s: %s" % (r, ", ".join(by_role[r])) for r in lab.ROLES if r in by_role)))
+
+
+# ---- plate colour (as DBS_SceneProjection / ComfyBridge) --------------------------------------
+
+def _parse_viewer_process(text):
+    """'ACES 1.0 - SDR Video (sRGB - Display)' -> ('sRGB - Display', 'ACES 1.0 - SDR Video');
+    'sRGB' (Nuke colour management) -> (LUT, 'sRGB'); '' / 'None' -> None."""
+    text = (text or "").strip()
+    m = re.match(r"^(.+?)\s*\((.+)\)$", text)
+    if m:
+        return m.group(2).strip(), m.group(1).strip()
+    if text and text.lower() not in ("none", "raw"):
+        return LUT, text
+    return None
+
+
+def _viewer_process():
+    """(display, view) of the active Viewer's transform, (LUT, name), or None."""
+    name = None
+    try:
+        av = nuke.activeViewer()
+        if av is not None:
+            name = av.node().name()
+    except Exception:
+        name = None
+    for n in ([name] if name else []) + ["Viewer1"]:
+        try:
+            return _parse_viewer_process(nuke.knob(n + ".viewerProcess"))
+        except Exception:
+            continue
+    return None
+
+
+def _working_space():
+    for k in ("workingSpaceLUT", "colorManagement_workingSpace"):
+        try:
+            v = nuke.root()[k].value()      # the name (nuke.knob() gives a menu's index)
+            if v and not str(v).isdigit():
+                return v
+        except Exception:
+            pass        # not every Nuke setup has it
+    return "scene_linear"
+
+
+def _pick_colorspace(write, candidates):
+    """The first of `candidates` the Write's colorspace menu has (case ignored), else None."""
+    try:
+        have = {v.split("\t")[0].split("/")[-1].lower(): v.split("\t")[0] for v in write["colorspace"].values()}
+    except Exception:
+        return None
+    for c in candidates:
+        if c.lower() in have:
+            return have[c.lower()]
+    return None
+
+
+def _colour_for_png(node, src, write):
+    """Set up how the plate is written: 'viewer transform' (an OCIODisplay with the Viewer's
+    display/view before a raw Write, or the Viewer's LUT on the Write) or plain sRGB. Returns the
+    node the Write must read (src, or the OCIODisplay it made: the caller deletes it)."""
+    mode = node["in_color"].value() if "in_color" in node.knobs() else "sRGB"
+    if mode == IN_VIEWER:
+        dv = _viewer_process()
+        if dv is None:
+            raise ValueError("Cannot read the Viewer transform.\nOpen a Viewer or set 'input color' to sRGB.")
+        if dv[0] != LUT:
+            disp = nuke.nodes.OCIODisplay(colorspace=_working_space(), display=dv[0], view=dv[1])
+            disp.setInput(0, src)
+            write["raw"].setValue(True)
+            return disp
+        cs = _pick_colorspace(write, (dv[1],))
+        if cs:
+            write["colorspace"].setValue(cs)
+        return src
+    cs = _pick_colorspace(write, CS_SRGB)
+    if cs:
+        write["colorspace"].setValue(cs)
+    return src
+
+
+def _plate_frame(src, frame, out, tracked=False, node=None):
     """The plate image at this frame, as a file. A Read straight in: its own file (its sequence is
     on disk). Anything else (a Retime, a LensDistortion undistort, a Dot, a grade...): that node's
     image, rendered to PNGs in this run's folder `out`, so the frame is the one the tracked camera
@@ -223,8 +351,10 @@ def _plate_frame(src, frame, out, tracked=False):
     task = nuke.ProgressTask(NAME)
     with nuke.root():
         w = nuke.nodes.Write(file=seq, file_type="png", channels="rgb")
-        w.setInput(0, src)
+        feed = src
         try:
+            feed = _colour_for_png(node, src, w) if node is not None else src
+            w.setInput(0, feed)
             for i, f in enumerate(frames):
                 if task.isCancelled():
                     raise ValueError("Cancelled.")
@@ -233,6 +363,8 @@ def _plate_frame(src, frame, out, tracked=False):
                 nuke.execute(w, f, f)
         finally:
             nuke.delete(w)
+            if feed is not src:
+                nuke.delete(feed)
             del task
     path = seq % frame
     if not os.path.isfile(path):
@@ -251,15 +383,22 @@ def run(node):
     # Nodes made before these knobs existed: the current frame, the default folder.
     frame = int(node["ref_frame"].value()) if "ref_frame" in node.knobs() else int(nuke.frame())
     base = (node["out_dir"].evaluate() or "").strip() if "out_dir" in node.knobs() else ""
+    extra = node["extra_labels"].value().strip() if "extra_labels" in node.knobs() else ""
+    try:            # a typo in the extra labels: say so now, not minutes later from the engine
+        _labels_module().effective_labels(node["label_preset"].value(), extra)
+    except Exception as e:
+        nuke.message("Labels: %s" % e)
+        return
     out = _next_version_dir(base or _default_out_dir(node))
     try:
         os.makedirs(out)
-        plate = _plate_frame(src, frame, out, tracked=cam is not None)
+        plate = _plate_frame(src, frame, out, tracked=cam is not None, node=node)
     except Exception as e:
         nuke.message("Could not get the plate frame %d:\n%s" % (frame, e))
         return
     inputs = {"plate_path": plate, "label_preset": node["label_preset"].value(),
-              "geometry": node["geometry"].value(), "file_prefix": node["file_prefix"].value().strip()}
+              "geometry": node["geometry"].value(), "file_prefix": node["file_prefix"].value().strip(),
+              "extra_labels": extra}
     if cam is not None:
         if "world_matrix" not in cam.knobs() or "focal" not in cam.knobs():
             nuke.message("'%s' is not a camera: connect the tracked camera to the 'camera' input." % cam.name())
@@ -411,7 +550,7 @@ def create():
     os.close(fd)
     try:
         with open(tmp, "w") as f:
-            f.write(TEMPLATE % {"name": "%s%d" % (NAME, i), "ref": int(nuke.frame())})
+            f.write(TEMPLATE % {"name": "%s%d" % (NAME, i), "ref": int(nuke.frame()), "ver": _library_version()})
         nuke.nodePaste(tmp)
     finally:
         os.remove(tmp)
