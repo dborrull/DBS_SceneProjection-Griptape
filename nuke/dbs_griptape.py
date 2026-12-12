@@ -1,8 +1,8 @@
 # DBS Griptape Nodes Library - by David Borrull
 # MIT License - Copyright (c) 2026 David Borrull. See LICENSE.
-"""DBS_GriptapeProjection: run the DBS projection workflow from Nuke, on your Griptape Nodes engine.
+"""DBS_SceneProjection for Griptape: run the DBS projection workflow from Nuke, on your Griptape Nodes engine.
 
-DBS button of the Nodes toolbar > DBS_GriptapeProjection, with the plate's Read and the tracked
+DBS button of the Nodes toolbar > DBS_SceneProjection_Griptape, with the plate's Read and the tracked
 camera selected (both come connected). Press Run: a new vNNN folder is made in 'output folder'
 (empty: <script folder>/griptape_projection/<node>), the camera is exported there
 (<camera>.dbs_camera.json), the plate frame is the Read's file at the reference frame (any other
@@ -32,7 +32,7 @@ import nuke
 
 import dbs_export_camera
 
-NAME = "DBS_GriptapeProjection"
+NAME = "DBS_SceneProjection_Griptape"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORKFLOWS = os.path.join(os.path.dirname(HERE), "griptape_nodes_dbs_library", "workflows")
 PIPE = r"\\.\pipe\griptape_nodes_%s"     # the engine's local_socket driver (Windows)
@@ -79,7 +79,7 @@ Group {
  addUserKnob {2 usd_file l ".usd"}
  addUserKnob {1 scale l "track scale" t "Track units per MoGe unit, and the median reprojection error (px)."}
  addUserKnob {22 import_setup l "Import setup" T "import dbs_griptape\ndbs_griptape.import_setup(nuke.thisNode())" +STARTLINE}
- addUserKnob {26 ver l "" +STARTLINE T "<small>DBS_GriptapeProjection v%(ver)s  -  by David Borrull</small>"}
+ addUserKnob {26 ver l "" +STARTLINE T "<small>DBS_SceneProjection for Griptape v%(ver)s  -  by David Borrull</small>"}
  addUserKnob {1 _workflow_id l "" +INVISIBLE}
 }
  Input {
@@ -678,7 +678,7 @@ def import_setup(node):
     if g >= 0:
         text = text[:g] + re.sub(r"(?m)^ xpos -?\d+\n ypos -?\d+\n",
                                  " xpos %d\n ypos %d\n" % (gx, gy), text[g:], count=1)
-        # Named after this node (DBS_GriptapeProjection1 -> DBS_GriptapeProjection1_setup), so it
+        # Named after this node (DBS_SceneProjection_Griptape1 -> DBS_SceneProjection_Griptape1_setup), so it
         # reads which node it came from; its tab too. Nothing in the Group refers to its own name.
         setup = node.name() + "_setup"
         g = text.find("Group {")
@@ -711,7 +711,7 @@ def import_setup(node):
 
 
 def create():
-    """Select the plate's Read and the tracked camera, then DBS > DBS_GriptapeProjection."""
+    """Select the plate's Read and the tracked camera, then DBS > DBS_SceneProjection_Griptape."""
     sel = nuke.selectedNodes()
     cams = [n for n in sel if "world_matrix" in n.knobs() and "focal" in n.knobs()]
     reads = [n for n in sel if n.Class() == "Read"]
@@ -743,4 +743,4 @@ def create():
 def install_menu():
     tb = nuke.menu("Nodes").addMenu("DBS", icon="DBS.png")
     # Icon next to this file (plugin path), + @2x; drawn by tools/make_icon.py.
-    tb.addCommand(NAME, "import dbs_griptape; dbs_griptape.create()", icon="DBS_GriptapeProjection.png")
+    tb.addCommand(NAME, "import dbs_griptape; dbs_griptape.create()", icon="DBS_SceneProjection_Griptape.png")

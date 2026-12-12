@@ -1,6 +1,6 @@
-# DBS_GriptapeNodes - by David Borrull (adapted from DBS_SceneProjection's tools/make_icon.py)
+# DBS_SceneProjection for Griptape - by David Borrull (adapted from DBS_SceneProjection's tools/make_icon.py)
 # MIT License - Copyright (c) 2026 David Borrull. See LICENSE.
-"""Draws the DBS menu icon: nuke/DBS_GriptapeProjection.png (24 px) and @2x (48 px).
+"""Draws the DBS menu icon: nuke/DBS_SceneProjection_Griptape.png (24 px) and @2x (48 px).
 
 python tools/make_icon.py        (needs Pillow)
 
@@ -59,7 +59,7 @@ def draw(size):
 
 
 if __name__ == "__main__":
-    for size, name in ((24, "DBS_GriptapeProjection.png"), (48, "DBS_GriptapeProjection@2x.png")):
+    for size, name in ((24, "DBS_SceneProjection_Griptape.png"), (48, "DBS_SceneProjection_Griptape@2x.png")):
         path = os.path.join(ROOT, "nuke", name)
         draw(size).save(path)
         print("wrote", path)

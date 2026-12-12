@@ -1,4 +1,4 @@
-![DBS_GriptapeNodes: one plate frame to a projection setup in Nuke](docs/images/banner.jpg)
+![DBS_SceneProjection for Griptape: one plate frame to a projection setup in Nuke](docs/images/banner.jpg)
 
 <div align="center">
 
@@ -16,7 +16,7 @@ floor, walls and objects out, projected and lined up with the track.
 
 </div>
 
-DBS_GriptapeNodes is a [Griptape Nodes](https://www.griptapenodes.com/) library for compositors: from one frame of a plate to a projection-ready 3D setup in Nuke, with no ComfyUI or Blender in between. With a tracked camera, the setup is placed in the track's world and renders through the shot camera.
+DBS_SceneProjection for Griptape is a [Griptape Nodes](https://www.griptapenodes.com/) library for compositors: from one frame of a plate to a projection-ready 3D setup in Nuke, with no ComfyUI or Blender in between. With a tracked camera, the setup is placed in the track's world and renders through the shot camera.
 
 Built on the ideas of [DBS_SceneProjection](https://github.com/dborrull/DBS_SceneProjection) (the fitting code is a copy of its `geofit`, with fixes), using [MoGe-2](https://github.com/microsoft/MoGe) for geometry and [SAM 3](https://github.com/facebookresearch/sam3) for labels.
 
@@ -58,7 +58,7 @@ Load Image ─┬─> DBS Segment Labels ─────────────
 
 1. In Nuke, select the tracked camera, open the Script Editor and run [`nuke/dbs_export_camera.py`](nuke/dbs_export_camera.py). It writes `<camera>.dbs_camera.json` (world matrix and lens per frame of the script's range). It reads one node only, so it also works in Nuke Non-commercial.
 
-   **Is Griptape connected?** With [`nuke/dbs_griptape.py`](nuke/dbs_griptape.py) installed (see its header), the DBS button of Nuke's Nodes toolbar creates the DBS_GriptapeProjection node; its **Test connection** button checks the engine. It shows the engine version, the GPU and whether DBS Library is loaded, or why it can't connect.
+   **Is Griptape connected?** With [`nuke/dbs_griptape.py`](nuke/dbs_griptape.py) installed (see its header), the DBS button of Nuke's Nodes toolbar creates the DBS_SceneProjection_Griptape node; its **Test connection** button checks the engine. It shows the engine version, the GPU and whether DBS Library is loaded, or why it can't connect.
 2. Load one frame of the plate sequence (e.g. `plate.1500.png`): its frame number must be a frame of the track, and the other frames must be on disk next to it.
 3. **DBS Shot Camera** (camera file + plate) → its `fov_x` into **DBS MoGe Geometry**.
 4. **DBS Track Scale** (MoGe's `geo_npz`, the camera, the plate) → `scale_json`. A median error under ~3 px and agreeing *reliable* frames mean a good solve.

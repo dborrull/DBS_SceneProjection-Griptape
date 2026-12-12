@@ -1,4 +1,4 @@
-# DBS_GriptapeNodes - by David Borrull (copied from DBS_SceneProjection's tools/make_banner.py)
+# DBS_SceneProjection for Griptape - by David Borrull (copied from DBS_SceneProjection's tools/make_banner.py)
 # MIT License - Copyright (c) 2026 David Borrull. See LICENSE.
 """Draws the README banner: docs/images/banner.jpg (1600 x 440), in the style of DBS_SceneProjection's.
 
@@ -25,7 +25,7 @@ S = 2                                       # supersampling of the drawn illustr
 BG = (22, 24, 26)
 TEAL_GLOW = (47, 104, 90)
 FONTS = "C:/Windows/Fonts"
-TITLE = "DBS_GriptapeNodes"
+TITLE = "DBS_SceneProjection for Griptape"
 SUB = "One plate frame -> projection setup in Nuke"
 FEATURES = "MoGe 2 depth  ·  SAM 3 masks  ·  tracked shot camera  ·  Nuke gizmo-ready"
 TITLE_MAX_W = 700                           # px: the title ends before the picture
@@ -188,7 +188,7 @@ def main():
     d.text((406, 326), FEATURES, font=font("segoeuil.ttf", 24), fill=(150, 168, 162))
 
     # Top right, as plain text (no third-party logo): what the library is for.
-    d.text((W - 34, 34), "for Griptape Nodes", font=font("segoeuil.ttf", 28), fill=(150, 168, 162), anchor="ra")
+    d.text((W - 34, 34), "beta  ·  Nuke 17.1", font=font("segoeuil.ttf", 28), fill=(150, 168, 162), anchor="ra")
 
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     im.convert("RGB").save(a.out, quality=92, optimize=True)
