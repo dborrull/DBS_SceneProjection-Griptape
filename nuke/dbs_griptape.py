@@ -64,7 +64,8 @@ Group {
  addUserKnob {26 div_seg l labels}
  addUserKnob {4 label_preset l "label preset" M {urban interior exterior all}}
  addUserKnob {22 show_labels l "show labels" t "Show the labels that will be sent (preset + extra)." -STARTLINE T "import dbs_griptape\ndbs_griptape.show_labels(nuke.thisNode())"}
- addUserKnob {43 extra_labels l "extra labels" t "Your own labels on top of the preset, one per line (or comma-separated), text:role. Roles: floor, wall, ceiling, object, backdrop, ignore. A third field forces the shape: sofa:object:box, tree:object:cylinder. text:ignore drops a preset label."}
+ addUserKnob {52 labels_ui l "extra labels" +STARTLINE t "Your own labels on top of the preset, one per line (or comma-separated), text:role. Roles: floor, wall, ceiling, object, backdrop, ignore. A third field forces the shape: sofa:object:box, tree:object:cylinder. text:ignore drops a preset label." T "__import__('dbs_griptape').LabelsEditor()"}
+ addUserKnob {1 extra_labels +INVISIBLE}
  addUserKnob {26 div_build l geometry}
  addUserKnob {4 geometry l geometry M {shapes boxes cards relief}}
  addUserKnob {1 file_prefix l "file prefix" t "Empty: named after the plate (shot.1500.png -> shot_1500)."}
@@ -301,6 +302,46 @@ def show_labels(node):
         by_role.setdefault(base, []).append("%s (%s)" % (k, shape) if shape else k)
     nuke.message("%d labels (%s + extra):\n\n%s" % (len(found), node["label_preset"].value(), "\n".join(
         "%s: %s" % (r, ", ".join(by_role[r])) for r in lab.ROLES if r in by_role)))
+
+
+LABELS_PLACEHOLDER = ("one label per line:  text:role   or   text:object:shape\n"
+                      "e.g.   lamp:object:revolve\n"
+                      "       rug:floor\n"
+                      "       painting:ignore\n"
+                      "roles: floor wall ceiling object backdrop ignore - shapes: box card cylinder cone "
+                      "sphere revolve relief")
+
+
+class LabelsEditor(object):
+    """The 'extra labels' box (a PyCustom_Knob), as DBS_SceneProjection's: tall and always open,
+    where Nuke's own multiline knob shows one line with a scroll bar. The text is kept in the
+    node's hidden 'extra_labels' knob, which is all the rest of the code reads."""
+
+    def __init__(self):
+        self.node = nuke.thisNode()
+        self.edit = None
+
+    def makeUI(self):
+        try:
+            from PySide6 import QtWidgets
+        except ImportError:
+            from PySide2 import QtWidgets
+        self.edit = QtWidgets.QPlainTextEdit()
+        self.edit.setPlaceholderText(LABELS_PLACEHOLDER)
+        self.edit.setMinimumHeight(110)
+        self.edit.setPlainText(self.node["extra_labels"].value())
+        self.edit.textChanged.connect(self._changed)
+        return self.edit
+
+    def _changed(self):
+        text = self.edit.toPlainText()
+        if text != self.node["extra_labels"].value():
+            self.node["extra_labels"].setValue(text)
+
+    def updateValue(self):
+        """Called by Nuke when the knob changes from outside (undo, script load)."""
+        if self.edit is not None and self.edit.toPlainText() != self.node["extra_labels"].value():
+            self.edit.setPlainText(self.node["extra_labels"].value())
 
 
 # ---- plate colour (as DBS_SceneProjection / ComfyBridge) --------------------------------------
